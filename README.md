@@ -1,19 +1,15 @@
-<<<<<<< HEAD
 # scopeGuard-AI
 ScopeGuard AI adalah software berbasis AI untuk membantu bisnis dan tim proyek mengelola alur kerja, mengendalikan perubahan ruang lingkup pekerjaan, serta menganalisis dampaknya terhadap biaya, waktu, dan profitabilitas proyek, baik pada produk digital maupun non-digital.
-=======
-# ScopeGuard AI
 
+# ScopeGuard AI
 ScopeGuard AI membantu freelancer memeriksa permintaan klien terhadap kontrak, memperkirakan dampak perubahan, menyiapkan draft balasan, dan mencatat keputusan. Aplikasi memakai Node.js, Express, MySQL, dan OpenRouter. AI hanya memberi saran; pemilik proyek tetap memeriksa hasil dan mengonfirmasi setiap perubahan daftar pekerjaan.
 
 ## Kebutuhan
-
 - Node.js 18 atau lebih baru.
 - MySQL 8 atau MariaDB yang kompatibel dengan InnoDB dan JSON.
 - Akun OpenRouter dan API key untuk AI sungguhan. Tanpa key, aplikasi tidak mengaku memakai AI. Mode simulasi harus dipilih secara eksplisit.
 
 ## Instalasi
-
 1. Dari phpMyAdmin, pilih database `scopecguard_db` lalu impor `database/schema.sql`.
 2. Impor `database/seed.sql` satu kali untuk membuat akun dan data demo fiktif. Jangan impor seed ke database yang sudah berisi data.
 3. Salin `.env.example` menjadi `.env` di folder utama project, sejajar dengan `package.json`.
