@@ -1,0 +1,26 @@
+{
+  "name": "scopeguard-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ScopeGuard AI — scope management and protection platform",
+  "main": "backend/server.js",
+  "scripts": {
+    "start": "node backend/server.js",
+    "dev": "node --watch backend/server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "express-session": "^1.18.1",
+    "helmet": "^8.0.0",
+    "multer": "^2.5.0",
+    "mysql2": "^3.27.0",
+    "pdfjs-dist": "^4.8.69"
+  }
+}
