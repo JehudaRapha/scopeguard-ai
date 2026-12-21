@@ -1,6 +1,3 @@
-# scopeGuard-AI
-ScopeGuard AI adalah software berbasis AI untuk membantu bisnis dan tim proyek mengelola alur kerja, mengendalikan perubahan ruang lingkup pekerjaan, serta menganalisis dampaknya terhadap biaya, waktu, dan profitabilitas proyek, baik pada produk digital maupun non-digital.
-
 # ScopeGuard AI
 ScopeGuard AI membantu freelancer memeriksa permintaan klien terhadap kontrak, memperkirakan dampak perubahan, menyiapkan draft balasan, dan mencatat keputusan. Aplikasi memakai Node.js, Express, MySQL, dan OpenRouter. AI hanya memberi saran; pemilik proyek tetap memeriksa hasil dan mengonfirmasi setiap perubahan daftar pekerjaan.
 
