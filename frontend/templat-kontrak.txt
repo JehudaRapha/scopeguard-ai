@@ -1,0 +1,49 @@
+PERJANJIAN KERJA PROYEK
+Nomor: [NOMOR PERJANJIAN]
+Tanggal: [TANGGAL]
+
+PARA PIHAK
+Pihak Pertama (penyedia jasa): [NAMA PENYEDIA JASA], beralamat di [ALAMAT PIHAK PERTAMA].
+Pihak Kedua (klien): [NAMA KLIEN], beralamat di [ALAMAT KLIEN].
+
+Pasal 1 - Nama dan Tujuan Proyek
+Nama proyek: [NAMA PROYEK].
+Tujuan: [TUJUAN PROYEK].
+
+Pasal 2 - Ruang Lingkup Pekerjaan
+Pihak Pertama mengerjakan:
+1. [PEKERJAAN ATAU FITUR 1]
+2. [PEKERJAAN ATAU FITUR 2]
+3. [PEKERJAAN ATAU FITUR 3]
+
+Pasal 3 - Pekerjaan yang Tidak Termasuk
+1. [PEKERJAAN YANG TIDAK TERMASUK 1]
+2. [PEKERJAAN YANG TIDAK TERMASUK 2]
+
+Pasal 4 - Hasil yang Diserahkan
+[DAFTAR HASIL, MISALNYA APLIKASI, KODE SUMBER, DAN PANDUAN PENGGUNAAN]
+
+Pasal 5 - Revisi
+Revisi diberikan paling banyak [JUMLAH] kali. Revisi hanya mencakup perbaikan atas pekerjaan pada Pasal 2, bukan penambahan fitur baru.
+
+Pasal 6 - Jangka Waktu
+Pekerjaan diselesaikan dalam [DURASI] hari kalender sejak [TANGGAL MULAI].
+
+Pasal 7 - Nilai dan Pembayaran
+Nilai kontrak: [NILAI KONTRAK].
+Tahap pembayaran: [CONTOH: 50% DI AWAL DAN 50% SETELAH SERAH TERIMA].
+
+Pasal 8 - Perubahan dan Pekerjaan Tambahan
+Permintaan di luar Pasal 2 harus diajukan secara tertulis. Pekerjaan tambahan dikenai tarif [TARIF PER JAM] per jam serta dapat menambah waktu pengerjaan, dan baru dikerjakan setelah disetujui kedua pihak secara tertulis.
+
+Pasal 9 - Kewajiban Klien
+Klien menyediakan bahan dan data yang diperlukan serta memberikan tanggapan paling lambat [JUMLAH] hari kerja.
+
+Pasal 10 - Garansi Perbaikan
+Kesalahan pada hasil pekerjaan diperbaiki tanpa biaya selama [JUMLAH] hari setelah serah terima.
+
+Pasal 11 - Hak Cipta dan Kerahasiaan
+Hak atas hasil pekerjaan beralih kepada klien setelah pembayaran lunas. Kedua pihak menjaga kerahasiaan data proyek.
+
+Pasal 12 - Pengakhiran dan Perselisihan
+Perjanjian dapat diakhiri dengan pemberitahuan tertulis [JUMLAH] hari sebelumnya, dan pekerjaan yang telah selesai tetap dibayar. Perselisihan diselesaikan secara musyawarah. Apabila tidak tercapai kesepakatan, penyelesaian dilakukan di [PENGADILAN ATAU LEMBAGA YANG DIPILIH].
