@@ -49,9 +49,9 @@ function limit(req, res, next) {
 
 router.post('/register', limit, async (req, res) => {
   const name = text(req.body.name, 'Nama', 120);
-  const email = text(req.body.email, 'Pos-el', 190).toLowerCase();
+  const email = text(req.body.email, '*Email*', 190).toLowerCase();
   const password = String(req.body.password || '');
-  if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, 'Format pos-el tidak valid.');
+  if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, 'Format *email* tidak valid.');
   if (password.length < 8 || password.length > 100) throw new HttpError(400, 'Kata sandi harus 8-100 karakter.');
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = `${salt}:${(await scrypt(password, salt, 64)).toString('hex')}`;
@@ -60,7 +60,7 @@ router.post('/register', limit, async (req, res) => {
     const [result] = await db.query('INSERT INTO users (name,email,password_hash) VALUES (?,?,?)', [name, email, hash]);
     userId = result.insertId;
   } catch (error) {
-    if (error.code === 'ER_DUP_ENTRY') throw new HttpError(409, 'Pos-el sudah terdaftar.');
+    if (error.code === 'ER_DUP_ENTRY') throw new HttpError(409, '*Email* sudah terdaftar.');
     throw error;
   }
   await startSession(res, userId);
@@ -68,7 +68,7 @@ router.post('/register', limit, async (req, res) => {
 });
 
 router.post('/login', limit, async (req, res) => {
-  const email = text(req.body.email, 'Pos-el', 190).toLowerCase();
+  const email = text(req.body.email, '*Email*', 190).toLowerCase();
   const password = String(req.body.password || '').slice(0, 100);
   const [rows] = await db.query('SELECT * FROM users WHERE email=?', [email]);
   const user = rows[0];
@@ -77,7 +77,7 @@ router.post('/login', limit, async (req, res) => {
     const [salt, stored] = user.password_hash.split(':');
     valid = crypto.timingSafeEqual(await scrypt(password, salt, 64), Buffer.from(stored, 'hex'));
   }
-  if (!valid) throw new HttpError(401, 'Pos-el atau kata sandi salah.');
+  if (!valid) throw new HttpError(401, '*Email* atau kata sandi salah.');
   await startSession(res, user.id);
   res.json({ user: { id: user.id, name: user.name, email: user.email } });
 });

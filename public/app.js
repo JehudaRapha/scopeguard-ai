@@ -9,6 +9,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // Teks bertanda *bintang* ditampilkan miring (untuk istilah asing).
 const miring = (v) => esc(v).replace(/\*([^*\n]+)\*/g, '<i>$1</i>');
 const rupiah = (v) => 'Rp' + Number(v || 0).toLocaleString('id-ID');
+const parseRupiah = (v) => Number(String(v ?? '').replace(/\D/g, '')) || 0;
 const dateTime = (v) => new Date(v).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 const badge = (key, label) => `<span class="badge ${esc(key)}">${esc(label)}</span>`;
 
@@ -19,6 +20,46 @@ function toast(message, isError) {
   el.className = isError ? 'error' : '';
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.textContent = ''; }, 5000);
+}
+
+function confirmAction(message, { title = 'Konfirmasi tindakan', confirmText = 'Lanjutkan', danger = false } = {}) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement('dialog');
+    dialog.className = `confirm-dialog${danger ? ' is-danger' : ''}`;
+    dialog.setAttribute('aria-labelledby', 'confirm-title');
+    dialog.setAttribute('aria-describedby', 'confirm-message');
+    dialog.innerHTML = `
+      <div class="confirm-mark" aria-hidden="true">${danger ? '!' : '?'}</div>
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-message"></p>
+      <div class="confirm-actions">
+        <button type="button" class="alt" data-confirm-cancel>Batal</button>
+        <button type="button" data-confirm-accept></button>
+      </div>`;
+    dialog.querySelector('#confirm-title').textContent = title;
+    dialog.querySelector('#confirm-message').textContent = message;
+    const acceptButton = dialog.querySelector('[data-confirm-accept]');
+    acceptButton.textContent = confirmText;
+    if (danger) acceptButton.classList.add('danger');
+
+    let settled = false;
+    const finish = (accepted) => {
+      if (settled) return;
+      settled = true;
+      if (dialog.open) dialog.close();
+      dialog.remove();
+      resolve(accepted);
+    };
+    dialog.querySelector('[data-confirm-cancel]').onclick = () => finish(false);
+    acceptButton.onclick = () => finish(true);
+    dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(false); });
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) finish(false);
+    });
+    dialog.addEventListener('close', () => finish(false), { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
 }
 
 async function api(url, method = 'GET', body) {
@@ -58,7 +99,7 @@ function authPage(register) {
       <p class="muted">Kelola dan awasi kesepakatan proyek agar terhindar dari perluasan lingkup pekerjaan (<i>scope creep</i>).</p>
       <form id="auth">
         ${register ? '<label>Nama<input name="name" required maxlength="120"></label>' : ''}
-        <label>Pos-el<input name="email" type="email" required></label>
+        <label><i>Email</i><input name="email" type="email" required></label>
         <label>Kata sandi<input name="password" type="password" required minlength="${register ? 8 : 1}"></label>
         <button>${register ? 'Daftar' : 'Masuk'}</button>
         <button type="button" class="alt" id="switch">${register ? 'Sudah memiliki akun' : 'Buat akun baru'}</button>
@@ -128,7 +169,9 @@ async function homePage() {
   const templateButton = document.getElementById('template');
   templateButton.onclick = () => run(templateButton, async () => {
     const field = projectForm.contract_text;
-    if (field.value.trim() && !confirm('Ganti isi kontrak yang sudah ditulis dengan templat?')) return;
+    if (field.value.trim() && !await confirmAction('Ganti isi kontrak yang sudah ditulis dengan templat?', {
+      title: 'Ganti isi kontrak?', confirmText: 'Gunakan templat'
+    })) return;
     const response = await fetch('/templat-kontrak.txt');
     if (!response.ok) throw new Error('Templat tidak dapat dimuat.');
     // Isian formulir yang sudah ada langsung dimasukkan ke templat.
@@ -144,7 +187,9 @@ async function homePage() {
 
   onSubmit('project', async (form) => {
     if (!form.contract.files.length && /\[[^\]]*[A-Z]{3}[^\]]*\]/.test(form.contract_text.value)
-      && !confirm('Masih ada bagian dalam kurung siku yang belum diisi. Tetap simpan?')) return;
+      && !await confirmAction('Masih ada bagian dalam kurung siku yang belum diisi. Tetap simpan?', {
+        title: 'Kontrak belum lengkap', confirmText: 'Tetap simpan'
+      })) return;
     const data = new FormData(form);
     if (!form.contract.files.length) data.delete('contract');
     const { id } = await api('/projects', 'POST', data);
@@ -185,7 +230,9 @@ function requestCard(r) {
       <div class="grid">
         <label>Jam tambahan<input name="extra_hours" type="number" min="0" step="0.01" value="${Number(r.extra_hours)}"></label>
         <label>Tambahan waktu (hari)<input name="extra_days" type="number" min="0" step="1" value="${r.extra_days}"></label>
-        <label>Biaya tambahan (Rp)<input name="extra_cost" type="number" min="0" step="1" value="${Number(r.extra_cost)}"></label>
+        <label>Biaya tambahan
+          <span class="currency-input"><span aria-hidden="true">Rp</span><input name="extra_cost" type="text" inputmode="numeric" autocomplete="off" value="${Number(r.extra_cost).toLocaleString('id-ID')}"></span>
+        </label>
       </div>
       <p class="muted">Biaya, jam, dan hari hanya dihitung jika kesimpulannya "Di luar kontrak".</p>
       <label>Draf pesan untuk klien<textarea name="draft_message" rows="7">${esc(r.draft_message)}</textarea></label>
@@ -242,19 +289,42 @@ async function projectPage(id) {
   });
 
   app.querySelectorAll('[data-decision]').forEach((form) => {
+    form.extra_cost.addEventListener('input', () => {
+      const input = form.extra_cost;
+      const before = input.value.slice(0, input.selectionStart ?? input.value.length);
+      const digitsBefore = (before.match(/\d/g) || []).length;
+      const digits = input.value.replace(/\D/g, '');
+      const formatted = digits ? Number(digits).toLocaleString('id-ID') : '';
+      input.value = formatted;
+      let position = 0;
+      let digitCount = 0;
+      while (position < formatted.length && digitCount < digitsBefore) {
+        if (/\d/.test(formatted[position])) digitCount++;
+        position++;
+      }
+      input.setSelectionRange(position, position);
+    });
     // Hitung ulang biaya saat jam diubah.
-    form.extra_hours.oninput = () => { form.extra_cost.value = Math.round(form.extra_hours.value * project.hourly_rate); };
+    form.extra_hours.oninput = () => {
+      form.extra_cost.value = Math.round(Number(form.extra_hours.value || 0) * project.hourly_rate).toLocaleString('id-ID');
+    };
     form.querySelector('[data-copy]').onclick = () => run(null, async () => {
       await navigator.clipboard.writeText(form.draft_message.value);
       toast('Draf disalin.');
     });
-    form.addEventListener('submit', (event) => {
+    form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const action = event.submitter.value;
       const question = { approve: 'Setujui perubahan ini? Keputusan tidak dapat dibatalkan.', reject: 'Tolak permintaan ini?' }[action];
-      if (question && !confirm(question)) return;
+      if (question && !await confirmAction(question, {
+        title: action === 'approve' ? 'Setujui perubahan?' : 'Tolak permintaan?',
+        confirmText: action === 'approve' ? 'Setujui' : 'Tolak',
+        danger: action === 'reject'
+      })) return;
       run(event.submitter, async () => {
-        await api(`/requests/${form.dataset.decision}/decision`, 'POST', { ...Object.fromEntries(new FormData(form)), action });
+        const values = Object.fromEntries(new FormData(form));
+        values.extra_cost = parseRupiah(values.extra_cost);
+        await api(`/requests/${form.dataset.decision}/decision`, 'POST', { ...values, action });
         toast('Tersimpan.');
         await refresh();
       });
@@ -262,8 +332,13 @@ async function projectPage(id) {
   });
 
   document.getElementById('delete').onclick = (event) => {
-    if (!confirm('Hapus proyek beserta seluruh permintaannya?')) return;
-    run(event.target, async () => { await api(`/projects/${id}`, 'DELETE'); location.hash = '#/'; });
+    run(event.target, async () => {
+      if (!await confirmAction('Hapus proyek beserta seluruh permintaannya?', {
+        title: 'Hapus proyek?', confirmText: 'Hapus proyek', danger: true
+      })) return;
+      await api(`/projects/${id}`, 'DELETE');
+      location.hash = '#/';
+    });
   };
 }
 
