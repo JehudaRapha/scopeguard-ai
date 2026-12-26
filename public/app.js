@@ -79,10 +79,10 @@ async function api(url, method = 'GET', body) {
 
 // Jalankan aksi dengan tombol dinonaktifkan supaya tidak terkirim dua kali.
 async function run(button, action) {
-  if (button) button.disabled = true;
+  if (button) { button.disabled = true; button.classList.add('busy'); }
   try { await action(); }
   catch (error) { toast(error.message, true); }
-  finally { if (button) button.disabled = false; }
+  finally { if (button) { button.disabled = false; button.classList.remove('busy'); } }
 }
 
 function onSubmit(id, handler) {
@@ -91,6 +91,19 @@ function onSubmit(id, handler) {
     run(event.submitter, () => handler(event.target, event.submitter));
   });
 }
+
+// Menambahkan titik ribuan saat angka diketik, tanpa memindahkan kursor.
+function bindMoney(input) {
+  input.addEventListener('input', () => {
+    const before = (input.value.slice(0, input.selectionStart).match(/\d/g) || []).length;
+    const digits = input.value.replace(/\D/g, '').slice(0, 13);
+    input.value = digits ? Number(digits).toLocaleString('id-ID') : '';
+    let position = 0;
+    for (let count = 0; position < input.value.length && count < before; position++) if (/\d/.test(input.value[position])) count++;
+    input.setSelectionRange(position, position);
+  });
+}
+const moneyField = (label, name, extra = '') => `<label>${label}<span class="currency-input"><span aria-hidden="true">Rp</span><input name="${name}" type="text" inputmode="numeric" autocomplete="off" placeholder="0" ${extra}></span></label>`;
 
 function authPage(register) {
   app.innerHTML = `
@@ -129,13 +142,14 @@ async function homePage() {
         <b>${esc(p.name)}</b>
         <div class="muted">${esc(p.client_name)} · ${p.total_requests} permintaan · ${p.open_requests} belum diputuskan</div>
       </a>`).join('') || '<p class="muted">Belum ada proyek. Tambahkan di bawah.</p>'}
+    <ol class="steps"><li>Tambahkan proyek dan kontraknya</li><li>Catat permintaan klien</li><li>Periksa hasil, lalu putuskan</li></ol>
     <h2>Tambah proyek</h2>
     <form id="project" class="card">
       <div class="grid">
         <label>Nama proyek<input name="name" required maxlength="180"></label>
         <label>Nama klien<input name="client_name" required maxlength="160"></label>
-        <label>Nilai kontrak (Rp)<input name="contract_value" type="number" min="0" step="1"></label>
-        <label>Tarif per jam (Rp)<input name="hourly_rate" type="number" min="0" step="1" required></label>
+        ${moneyField('Nilai kontrak', 'contract_value')}
+        ${moneyField('Tarif per jam', 'hourly_rate', 'required')}
         <label>Durasi (hari)<input name="duration_days" type="number" min="0" max="3650" step="1"></label>
       </div>
       <h3>Kontrak proyek</h3>
@@ -163,6 +177,8 @@ async function homePage() {
       <button>Simpan proyek</button>
     </form>`;
   const projectForm = document.getElementById('project');
+  bindMoney(projectForm.contract_value);
+  bindMoney(projectForm.hourly_rate);
   projectForm.contract.onchange = () => {
     document.getElementById('filename').textContent = projectForm.contract.files[0]?.name || 'Belum ada berkas dipilih';
   };
@@ -179,8 +195,8 @@ async function homePage() {
       'NAMA PROYEK': projectForm.elements.name.value.trim(),
       'NAMA KLIEN': projectForm.client_name.value.trim(),
       'DURASI': projectForm.duration_days.value,
-      'NILAI KONTRAK': projectForm.contract_value.value && rupiah(projectForm.contract_value.value),
-      'TARIF PER JAM': projectForm.hourly_rate.value && rupiah(projectForm.hourly_rate.value)
+      'NILAI KONTRAK': projectForm.contract_value.value && rupiah(parseRupiah(projectForm.contract_value.value)),
+      'TARIF PER JAM': projectForm.hourly_rate.value && rupiah(parseRupiah(projectForm.hourly_rate.value))
     };
     field.value = (await response.text()).replace(/\[([^\]]+)\]/g, (all, key) => values[key] || all);
   });
@@ -192,6 +208,7 @@ async function homePage() {
       })) return;
     const data = new FormData(form);
     if (!form.contract.files.length) data.delete('contract');
+    for (const key of ['contract_value', 'hourly_rate']) data.set(key, parseRupiah(data.get(key)));
     const { id } = await api('/projects', 'POST', data);
     location.hash = `#/project/${id}`;
   });
@@ -264,6 +281,8 @@ async function projectPage(id) {
     <h2>Permintaan tambahan dari klien</h2>
     <form id="request" class="card">
       <label>Tulis atau tempel permintaan klien<textarea name="request_text" rows="3" required maxlength="5000"></textarea></label>
+      <div class="chips"><span class="muted">Coba contoh:</span><button type="button" class="chip">Rapikan tampilan di ponsel</button><button type="button" class="chip">Tambahkan pembayaran daring</button><button type="button" class="chip">Buat situs lebih menarik</button></div>
+      <p class="muted" id="counter">0/5000 karakter</p>
       <button>Simpan &amp; analisis</button>
     </form>
     ${requests.map(requestCard).join('')}
@@ -278,6 +297,12 @@ async function projectPage(id) {
     toast('Analisis selesai. Periksa hasilnya sebelum menyetujui.');
   };
 
+  const requestField = document.getElementById('request').elements.request_text;
+  requestField.oninput = () => { document.getElementById('counter').textContent = `${requestField.value.length}/5000 karakter`; };
+  app.querySelectorAll('.chip').forEach((chip) => {
+    chip.onclick = () => { requestField.value = chip.textContent; requestField.oninput(); requestField.focus(); };
+  });
+
   onSubmit('request', async (form) => {
     const { id: requestId } = await api(`/projects/${id}/requests`, 'POST', Object.fromEntries(new FormData(form)));
     try { await analyze(requestId); }
@@ -289,21 +314,7 @@ async function projectPage(id) {
   });
 
   app.querySelectorAll('[data-decision]').forEach((form) => {
-    form.extra_cost.addEventListener('input', () => {
-      const input = form.extra_cost;
-      const before = input.value.slice(0, input.selectionStart ?? input.value.length);
-      const digitsBefore = (before.match(/\d/g) || []).length;
-      const digits = input.value.replace(/\D/g, '');
-      const formatted = digits ? Number(digits).toLocaleString('id-ID') : '';
-      input.value = formatted;
-      let position = 0;
-      let digitCount = 0;
-      while (position < formatted.length && digitCount < digitsBefore) {
-        if (/\d/.test(formatted[position])) digitCount++;
-        position++;
-      }
-      input.setSelectionRange(position, position);
-    });
+    bindMoney(form.extra_cost);
     // Hitung ulang biaya saat jam diubah.
     form.extra_hours.oninput = () => {
       form.extra_cost.value = Math.round(Number(form.extra_hours.value || 0) * project.hourly_rate).toLocaleString('id-ID');

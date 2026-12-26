@@ -47,8 +47,3 @@ Hak atas hasil pekerjaan beralih kepada klien setelah pembayaran lunas. Kedua pi
 
 Pasal 12 - Pengakhiran dan Perselisihan
 Perjanjian dapat diakhiri dengan pemberitahuan tertulis [JUMLAH] hari sebelumnya, dan pekerjaan yang telah selesai tetap dibayar. Perselisihan diselesaikan secara musyawarah. Apabila tidak tercapai kesepakatan, penyelesaian dilakukan di [PENGADILAN ATAU LEMBAGA YANG DIPILIH].
-
-Pihak Pertama,                    Pihak Kedua,
-
-
-[NAMA PENANDA TANGAN]             [NAMA PENANDA TANGAN KLIEN]
