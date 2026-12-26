@@ -1,54 +1,94 @@
 const router = require('express').Router();
-const bcrypt = require('bcrypt');
-const db = require('../config/db');
-const { asyncRoute, sendError } = require('../utils/errors');
-const { requireFields } = require('../middleware/validation');
-const { audit } = require('../services/audit');
+const crypto = require('crypto');
+const { promisify } = require('util');
+const db = require('../db');
+const { HttpError, text } = require('../utils');
 
-router.post('/register', requireFields(['name', 'email', 'password']), asyncRoute(async (req, res) => {
-  const name = String(req.body.name).trim();
-  const email = String(req.body.email).trim().toLowerCase();
-  const password = String(req.body.password);
-  if (!name || name.length > 120 || !/^\S+@\S+\.\S+$/.test(email) || email.length > 190 || password.length < 8 || password.length > 100) {
-    return sendError(res, 400, 'Periksa nama dan alamat email. Kata sandi harus berisi 8–100 karakter.');
+const scrypt = promisify(crypto.scrypt);
+const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
+const COOKIE = 'ss_token';
+const cookieOptions = { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: '/' };
+
+function readToken(req) {
+  const match = String(req.headers.cookie || '').match(/(?:^|;\s*)ss_token=([a-f0-9]{64})/);
+  return match ? match[1] : null;
+}
+
+async function startSession(res, userId) {
+  const token = crypto.randomBytes(32).toString('hex');
+  await db.query('DELETE FROM sessions WHERE expires_at < NOW()');
+  await db.query('INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,DATE_ADD(NOW(), INTERVAL 12 HOUR))', [sha256(token), userId]);
+  res.cookie(COOKIE, token, { ...cookieOptions, maxAge: 12 * 60 * 60 * 1000 });
+}
+
+async function findUser(req) {
+  const token = readToken(req);
+  if (!token) return null;
+  const [rows] = await db.query(
+    'SELECT u.id,u.name,u.email FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at > NOW()',
+    [sha256(token)]
+  );
+  return rows[0] || null;
+}
+
+async function requireAuth(req, res, next) {
+  req.user = await findUser(req);
+  if (!req.user) throw new HttpError(401, 'Silakan masuk terlebih dahulu.');
+  next();
+}
+
+// Pembatas sederhana percobaan masuk/daftar per IP.
+const attempts = new Map();
+function limit(req, res, next) {
+  const now = Date.now();
+  const entry = attempts.get(req.ip);
+  if (!entry || now > entry.until) attempts.set(req.ip, { count: 1, until: now + 15 * 60 * 1000 });
+  else if (++entry.count > 30) throw new HttpError(429, 'Terlalu banyak percobaan. Silakan coba kembali setelah 15 menit.');
+  next();
+}
+
+router.post('/register', limit, async (req, res) => {
+  const name = text(req.body.name, 'Nama', 120);
+  const email = text(req.body.email, 'Pos-el', 190).toLowerCase();
+  const password = String(req.body.password || '');
+  if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, 'Format pos-el tidak valid.');
+  if (password.length < 8 || password.length > 100) throw new HttpError(400, 'Kata sandi harus 8-100 karakter.');
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = `${salt}:${(await scrypt(password, salt, 64)).toString('hex')}`;
+  let userId;
+  try {
+    const [result] = await db.query('INSERT INTO users (name,email,password_hash) VALUES (?,?,?)', [name, email, hash]);
+    userId = result.insertId;
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') throw new HttpError(409, 'Pos-el sudah terdaftar.');
+    throw error;
   }
-  const [existing] = await db.execute('SELECT id FROM users WHERE email = ?', [email]);
-  if (existing.length) return sendError(res, 409, 'Akun dengan email ini sudah terdaftar.');
-  const passwordHash = await bcrypt.hash(password, 12);
-  const [result] = await db.execute('INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)', [name, email, passwordHash]);
-  const user = { id: result.insertId, name, email };
-  await new Promise((resolve, reject) => req.session.regenerate((error) => error ? reject(error) : resolve()));
-  req.session.user = user;
-  await audit(user.id, null, 'register', 'user', user.id, {});
-  res.status(201).json({ ok: true, data: { user } });
-}));
+  await startSession(res, userId);
+  res.status(201).json({ user: { id: userId, name, email } });
+});
 
-router.post('/login', requireFields(['email', 'password']), asyncRoute(async (req, res) => {
-  const email = String(req.body.email).trim().toLowerCase();
-  const [rows] = await db.execute('SELECT id, name, email, password_hash FROM users WHERE email = ?', [email]);
-  const valid = rows.length && await bcrypt.compare(String(req.body.password), rows[0].password_hash);
-  if (!valid) return sendError(res, 401, 'Email atau kata sandi tidak sesuai.');
-  const user = { id: rows[0].id, name: rows[0].name, email: rows[0].email };
-  req.session.regenerate(async (error) => {
-    if (error) return sendError(res, 500, 'Sesi aman tidak dapat dimulai. Coba masuk kembali.');
-    req.session.user = user;
-    try {
-      await audit(user.id, null, 'login', 'user', user.id, {});
-      res.json({ ok: true, data: { user } });
-    } catch (auditError) { res.status(500).json({ ok: false, error: { message: 'Aktivitas masuk tidak dapat dicatat.' } }); }
-  });
-}));
+router.post('/login', limit, async (req, res) => {
+  const email = text(req.body.email, 'Pos-el', 190).toLowerCase();
+  const password = String(req.body.password || '').slice(0, 100);
+  const [rows] = await db.query('SELECT * FROM users WHERE email=?', [email]);
+  const user = rows[0];
+  let valid = false;
+  if (user) {
+    const [salt, stored] = user.password_hash.split(':');
+    valid = crypto.timingSafeEqual(await scrypt(password, salt, 64), Buffer.from(stored, 'hex'));
+  }
+  if (!valid) throw new HttpError(401, 'Pos-el atau kata sandi salah.');
+  await startSession(res, user.id);
+  res.json({ user: { id: user.id, name: user.name, email: user.email } });
+});
 
-router.post('/logout', asyncRoute(async (req, res) => {
-  const user = req.session?.user;
-  if (user) await audit(user.id, null, 'logout', 'user', user.id, {});
-  req.session.destroy((error) => {
-    if (error) return sendError(res, 500, 'Sesi tidak dapat diakhiri. Coba lagi.');
-    res.clearCookie('scopeguard.sid', { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' });
-    res.json({ ok: true, data: { logged_out: true } });
-  });
-}));
+router.post('/logout', async (req, res) => {
+  const token = readToken(req);
+  if (token) await db.query('DELETE FROM sessions WHERE token_hash=?', [sha256(token)]);
+  res.clearCookie(COOKIE, cookieOptions);
+  res.json({ ok: true });
+});
 
-router.get('/me', (req, res) => res.json({ ok: true, data: { user: req.session?.user || null } }));
+router.get('/me', async (req, res) => res.json({ user: await findUser(req) }));
 
-module.exports = router;
+module.exports = { router, requireAuth };

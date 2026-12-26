@@ -1,350 +1,360 @@
 const app = document.getElementById('app');
-const modal = document.getElementById('modal');
-const state = { user: null, view: 'dashboard', projects: [], selectedProject: null, projectTab: 'overview', requestId: null, loading: false, aiConnection: null };
-const money = (value) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(value || 0));
-const number = (value) => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(Number(value || 0));
-const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[char]);
-const dateLabel = (value) => value ? new Date(`${String(value).slice(0,10)}T00:00:00`).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'}) : '—';
-const LABELS = { in_scope:'Termasuk kesepakatan', out_of_scope:'Di luar kesepakatan', ambiguous:'Perlu diperjelas', duplicate:'Permintaan yang sama', needs_clarification:'Menunggu jawaban klien', analyzed:'Sudah dianalisis', pending:'Menunggu ditinjau', approved:'Disetujui', rejected:'Ditolak', active:'Aktif', planning:'Direncanakan', on_hold:'Ditunda', completed:'Selesai', cancelled:'Dibatalkan', manual:'Manual', email:'Email', whatsapp:'WhatsApp', local_only:'Teks dibaca lokal', ready:'Siap diperiksa', ai_failed:'AI belum berhasil', manual_required:'Perlu teks yang bisa dibaca', confirmed:'Daftar pekerjaan dikonfirmasi', selected:'Dipilih', excluded:'Tidak dipilih', added:'Sudah ditambahkan' };
-const pretty = (value) => { const key=String(value||'').toLowerCase();return LABELS[key]||key.replaceAll('_',' ').replace(/\b\w/g,(c)=>c.toUpperCase()); };
+const userBox = document.getElementById('user');
+let user = null;
 
-const icon = (name) => {
-  const paths = {
-    shield:'<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
-    grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>',
-    briefcase:'<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/>',
-    inbox:'<path d="M4 4h16l2 11v5H2v-5L4 4Z"/><path d="M2 15h5l2 3h6l2-3h5"/>',
-    check:'<path d="m5 12 4 4L19 6"/>',
-    file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/>',
-    history:'<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
-    activity:'<path d="M3 12h4l3-9 4 18 3-9h4"/>',
-    settings:'<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.4.8l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.4-.8l-1.7.6-1.4-2.4 1.4-1.1A7 7 0 0 1 8 13.5l-1.8-.3v-2.8l1.8-.3a7 7 0 0 1 .7-1.4L7.3 7.3l1.4-2.4 1.7.6a8 8 0 0 1 1.4-.8l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.4.8l1.7-.6 1.4 2.4-1.4 1.4a7 7 0 0 1 .7 1.4l1.8.3v2.8l-1.8.3a7 7 0 0 1-.6 1.5Z"/>',
-    plus:'<path d="M12 5v14M5 12h14"/>',
-    arrow:'<path d="M5 12h14M12 5l7 7-7 7"/>',
-    menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
-    logout:'<path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>',
-    spark:'<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z"/>',
-    trend:'<path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
-    close:'<path d="m18 6-12 12M6 6l12 12"/>',
-    clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"',
-    users:'<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM20 8v6M23 11h-6"/>',
-    search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
-    trash:'<path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"',
-    edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/>',
-    download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
-    copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
-    bolt:'<path d="m13 2-3 8H5l6 12 3-9h5L13 2Z"/>',
-    calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>',
-    coins:'<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v6c0 1.7 4 3 9 3 1.2 0 2.4-.1 3.5-.3M3 11v6c0 1.7 4 3 9 3 1.5 0 2.9-.2 4-.5M21 12v6M18 10c-1.7 0-3 .7-3 1.5S16.3 13 18 13s3 .7 3 1.5-1.3 1.5-3 1.5-3-.7-3-1.5"/>'
+const VERDICT = { in_scope: 'Sesuai kontrak', out_of_scope: 'Di luar kontrak', unclear: 'Perlu diperjelas' };
+const STATUS = { new: 'Belum dianalisis', analyzed: 'Menunggu persetujuan', approved: 'Disetujui', rejected: 'Ditolak' };
+
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// Teks bertanda *bintang* ditampilkan miring (untuk istilah asing).
+const miring = (v) => esc(v).replace(/\*([^*\n]+)\*/g, '<i>$1</i>');
+const rupiah = (v) => 'Rp' + Number(v || 0).toLocaleString('id-ID');
+const parseRupiah = (v) => Number(String(v ?? '').replace(/\D/g, '')) || 0;
+const dateTime = (v) => new Date(v).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+const badge = (key, label) => `<span class="badge ${esc(key)}">${esc(label)}</span>`;
+
+let toastTimer;
+function toast(message, isError) {
+  const el = document.getElementById('toast');
+  el.innerHTML = miring(message);
+  el.className = isError ? 'error' : '';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.textContent = ''; }, 5000);
+}
+
+function confirmAction(message, { title = 'Konfirmasi tindakan', confirmText = 'Lanjutkan', danger = false } = {}) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement('dialog');
+    dialog.className = `confirm-dialog${danger ? ' is-danger' : ''}`;
+    dialog.setAttribute('aria-labelledby', 'confirm-title');
+    dialog.setAttribute('aria-describedby', 'confirm-message');
+    dialog.innerHTML = `
+      <div class="confirm-mark" aria-hidden="true">${danger ? '!' : '?'}</div>
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-message"></p>
+      <div class="confirm-actions">
+        <button type="button" class="alt" data-confirm-cancel>Batal</button>
+        <button type="button" data-confirm-accept></button>
+      </div>`;
+    dialog.querySelector('#confirm-title').textContent = title;
+    dialog.querySelector('#confirm-message').textContent = message;
+    const acceptButton = dialog.querySelector('[data-confirm-accept]');
+    acceptButton.textContent = confirmText;
+    if (danger) acceptButton.classList.add('danger');
+
+    let settled = false;
+    const finish = (accepted) => {
+      if (settled) return;
+      settled = true;
+      if (dialog.open) dialog.close();
+      dialog.remove();
+      resolve(accepted);
+    };
+    dialog.querySelector('[data-confirm-cancel]').onclick = () => finish(false);
+    acceptButton.onclick = () => finish(true);
+    dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(false); });
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) finish(false);
+    });
+    dialog.addEventListener('close', () => finish(false), { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
+async function api(url, method = 'GET', body) {
+  const isForm = body instanceof FormData;
+  const response = await fetch('/api' + url, {
+    method,
+    headers: body && !isForm ? { 'Content-Type': 'application/json' } : {},
+    body: body && !isForm ? JSON.stringify(body) : body
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 401 && user) { user = null; route(); }
+    throw new Error(data.error || 'Permintaan tidak dapat diproses.');
+  }
+  return data;
+}
+
+// Jalankan aksi dengan tombol dinonaktifkan supaya tidak terkirim dua kali.
+async function run(button, action) {
+  if (button) button.disabled = true;
+  try { await action(); }
+  catch (error) { toast(error.message, true); }
+  finally { if (button) button.disabled = false; }
+}
+
+function onSubmit(id, handler) {
+  document.getElementById(id).addEventListener('submit', (event) => {
+    event.preventDefault();
+    run(event.submitter, () => handler(event.target, event.submitter));
+  });
+}
+
+function authPage(register) {
+  app.innerHTML = `
+    <div class="card narrow">
+      <h1>${register ? 'Daftar akun' : 'Masuk'}</h1>
+      <p class="muted">Kelola dan awasi kesepakatan proyek agar terhindar dari perluasan lingkup pekerjaan (<i>scope creep</i>).</p>
+      <form id="auth">
+        ${register ? '<label>Nama<input name="name" required maxlength="120"></label>' : ''}
+        <label>Pos-el<input name="email" type="email" required></label>
+        <label>Kata sandi<input name="password" type="password" required minlength="${register ? 8 : 1}"></label>
+        <button>${register ? 'Daftar' : 'Masuk'}</button>
+        <button type="button" class="alt" id="switch">${register ? 'Sudah memiliki akun' : 'Buat akun baru'}</button>
+      </form>
+    </div>`;
+  document.getElementById('switch').onclick = () => authPage(!register);
+  onSubmit('auth', async (form) => {
+    const data = await api(register ? '/auth/register' : '/auth/login', 'POST', Object.fromEntries(new FormData(form)));
+    user = data.user;
+    await route();
+  });
+}
+
+async function aiNotice() {
+  const ai = await api('/ai-status');
+  if (ai.mode === 'demo') return '<div class="notice"><b>Mode simulasi:</b> layanan kecerdasan artifisial belum diatur sehingga hasil ini bukan analisis sebenarnya. Isilah <code>AI_API_KEY</code> pada berkas <code>.env</code>.</div>';
+  if (ai.mode === 'off') return '<div class="notice">Layanan kecerdasan artifisial belum diatur sehingga analisis tidak dapat dijalankan.</div>';
+  return '';
+}
+
+async function homePage() {
+  const [{ projects }, notice] = await Promise.all([api('/projects'), aiNotice()]);
+  app.innerHTML = `${notice}
+    <h1>Proyek</h1>
+    ${projects.map((p) => `
+      <a class="card" href="#/project/${p.id}">
+        <b>${esc(p.name)}</b>
+        <div class="muted">${esc(p.client_name)} · ${p.total_requests} permintaan · ${p.open_requests} belum diputuskan</div>
+      </a>`).join('') || '<p class="muted">Belum ada proyek. Tambahkan di bawah.</p>'}
+    <h2>Tambah proyek</h2>
+    <form id="project" class="card">
+      <div class="grid">
+        <label>Nama proyek<input name="name" required maxlength="180"></label>
+        <label>Nama klien<input name="client_name" required maxlength="160"></label>
+        <label>Nilai kontrak (Rp)<input name="contract_value" type="number" min="0" step="1"></label>
+        <label>Tarif per jam (Rp)<input name="hourly_rate" type="number" min="0" step="1" required></label>
+        <label>Durasi (hari)<input name="duration_days" type="number" min="0" max="3650" step="1"></label>
+      </div>
+      <h3>Kontrak proyek</h3>
+      <details class="notice">
+        <summary>Apa saja isi kontrak?</summary>
+        <ul>
+          <li><b>Para pihak:</b> identitas penyedia jasa dan klien.</li>
+          <li><b>Ruang lingkup:</b> pekerjaan yang dikerjakan dan yang <b>tidak</b> termasuk.</li>
+          <li><b>Hasil dan revisi:</b> barang atau berkas yang diserahkan serta batas revisi.</li>
+          <li><b>Waktu dan biaya:</b> durasi, nilai kontrak, cara pembayaran, dan tarif tambahan.</li>
+          <li><b>Aturan perubahan:</b> cara mengajukan dan menyetujui pekerjaan tambahan.</li>
+          <li><b>Ketentuan lain:</b> kewajiban klien, garansi, hak cipta, kerahasiaan, dan penyelesaian perselisihan.</li>
+        </ul>
+      </details>
+      <p class="muted">Pilih salah satu: unggah berkas atau tulis secara manual. Jika keduanya diisi, berkas yang digunakan.</p>
+      <label>Unggah kontrak (PDF, DOCX, atau TXT; paling besar 5 MB)
+        <span class="file"><span class="pick">Pilih berkas</span> <span id="filename">Belum ada berkas dipilih</span></span>
+        <input class="hidden-file" name="contract" type="file" accept=".pdf,.docx,.txt"></label>
+      <div class="row">
+        <button type="button" class="alt" id="template">Gunakan templat kontrak</button>
+        <a href="/templat-kontrak.txt" download>Unduh templat</a>
+      </div>
+      <label>Isi kontrak (manual)<textarea name="contract_text" rows="14" placeholder="Tempel atau tulis isi kontrak di sini."></textarea></label>
+      <p class="muted">Ganti semua bagian dalam kurung siku, misalnya [ALAMAT], dan sesuaikan isinya dengan kesepakatan.</p>
+      <button>Simpan proyek</button>
+    </form>`;
+  const projectForm = document.getElementById('project');
+  projectForm.contract.onchange = () => {
+    document.getElementById('filename').textContent = projectForm.contract.files[0]?.name || 'Belum ada berkas dipilih';
   };
-  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.grid}</svg>`;
-};
+  const templateButton = document.getElementById('template');
+  templateButton.onclick = () => run(templateButton, async () => {
+    const field = projectForm.contract_text;
+    if (field.value.trim() && !await confirmAction('Ganti isi kontrak yang sudah ditulis dengan templat?', {
+      title: 'Ganti isi kontrak?', confirmText: 'Gunakan templat'
+    })) return;
+    const response = await fetch('/templat-kontrak.txt');
+    if (!response.ok) throw new Error('Templat tidak dapat dimuat.');
+    // Isian formulir yang sudah ada langsung dimasukkan ke templat.
+    const values = {
+      'NAMA PROYEK': projectForm.elements.name.value.trim(),
+      'NAMA KLIEN': projectForm.client_name.value.trim(),
+      'DURASI': projectForm.duration_days.value,
+      'NILAI KONTRAK': projectForm.contract_value.value && rupiah(projectForm.contract_value.value),
+      'TARIF PER JAM': projectForm.hourly_rate.value && rupiah(projectForm.hourly_rate.value)
+    };
+    field.value = (await response.text()).replace(/\[([^\]]+)\]/g, (all, key) => values[key] || all);
+  });
 
-async function api(url, options={}) {
-  const opts = { credentials:'same-origin', ...options, headers:{ ...(options.body && !(options.body instanceof FormData) ? {'Content-Type':'application/json'} : {}), ...(options.headers||{}) } };
-  const response = await fetch(`/api${url}`, opts);
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || payload.ok === false) throw new Error(payload.error?.message || `Request failed (${response.status})`);
-  return payload.data;
-}
-function toast(message, type='success') {
-  const el=document.createElement('div');el.className=`toast ${type}`;el.textContent=message;document.getElementById('toast-root').append(el);setTimeout(()=>el.remove(),3400);
-}
-function setBusy(button, busy) { if(!button)return;button.disabled=busy;if(busy)button.dataset.originalText=button.innerHTML,button.innerHTML='<span class="spinner"></span> Memproses';else if(button.dataset.originalText)button.innerHTML=button.dataset.originalText; }
-function status(value){return `<span class="status ${esc(String(value||'').toLowerCase())}">${esc(pretty(value||'pending'))}</span>`;}
-function emptyState(title,desc,action=''){return `<div class="empty"><div class="empty-icon">${icon('inbox')}</div><strong>${esc(title)}</strong><p>${esc(desc)}</p>${action}</div>`;}
-function button(label,action,kind='secondary',extra=''){return `<button class="btn btn-${kind}" data-action="${action}" ${extra}>${label}</button>`;}
-function heading(title,desc,action=''){return `<div class="page-heading"><div><p class="eyebrow">SCOPEGUARD AI</p><h1>${esc(title)}</h1><p>${esc(desc)}</p></div>${action}</div>`;}
-
-async function boot(){
-  try { const {user}=await api('/auth/me');state.user=user; if(user) await loadProjects(); }
-  catch(error){console.error(error)}
-  render();
-}
-async function loadProjects(){const result=await api('/projects');state.projects=result.projects;}
-function render(){ if(!state.user){renderAuth();return;} if(state.view==='project'){renderProject();return;} if(state.view==='request'){renderRequest();return;} renderShell(); }
-
-function renderAuth(mode='login'){
-  const register=mode==='register';
-  app.innerHTML=`<main class="auth-page"><section class="auth-promo"><div class="brand"><span class="brand-mark">${icon('shield')}</span> ScopeGuard AI</div><p class="eyebrow" style="color:#a8bbff">RUANG LINGKUP, KEJELASAN, KEPERCAYAAN</p><h1>Jaga ruang lingkup. Lindungi nilai kerja.</h1><p>Kelola kontrak dan permintaan klien di satu tempat. Lihat potensi permintaan di luar kesepakatan dan siapkan percakapan perubahan dengan lebih percaya diri.</p><div class="auth-points"><div><span class="auth-check">${icon('check')}</span> Bandingkan permintaan dengan daftar pekerjaan proyek</div><div><span class="auth-check">${icon('check')}</span> Hitung dampak biaya dan waktu secara transparan</div><div><span class="auth-check">${icon('check')}</span> Simpan keputusan dan riwayat perubahan</div></div></section><section class="auth-side"><form class="auth-box" id="auth-form" data-mode="${register?'register':'login'}"><span class="brand-mark">${icon('shield')}</span><h2>${register?'Buat akun ScopeGuard':'Selamat datang kembali'}</h2><p>${register?'Mulai mengelola ruang lingkup proyek Anda.':'Masuk untuk melanjutkan pengelolaan proyek.'}</p>${register?`<div class="field"><label class="label">Nama lengkap</label><input class="input" name="name" required maxlength="120" autocomplete="name" placeholder="Nama Anda"></div>`:''}<div class="field"><label class="label">Email</label><input class="input" name="email" type="email" required autocomplete="email" placeholder="nama@perusahaan.com"></div><div class="field"><label class="label">Kata sandi</label><input class="input" name="password" type="password" required minlength="${register?8:1}" autocomplete="${register?'new-password':'current-password'}" placeholder="${register?'Minimal 8 karakter':'Masukkan kata sandi'}"></div><button class="btn btn-primary" style="width:100%;margin-top:5px" type="submit">${register?'Buat akun':'Masuk'} ${icon('arrow')}</button><div class="auth-switch">${register?'Sudah punya akun?':'Belum punya akun?'} <button type="button" data-action="auth-switch">${register?'Masuk':'Daftar gratis'}</button></div><div class="demo-note">Akun dan data tersimpan di database MySQL Anda. Daftar untuk membuat workspace pribadi.</div></form></section></main>`;
-}
-
-const navItems=[['dashboard','Ringkasan','grid'],['projects','Proyek','briefcase'],['requests','Periksa permintaan klien','inbox'],['approvals','Persetujuan','check'],['contracts','Kontrak','file'],['versions','Riwayat perubahan','history'],['activity','Riwayat aktivitas','activity'],['settings','Pengaturan','settings']];
-function renderShell(){
-  const title=state.view==='project'?'Detail proyek':state.view==='request'?'Detail permintaan':(navItems.find(x=>x[0]===state.view)?.[1]||'Ringkasan');
-  app.innerHTML=`<div class="shell"><aside class="sidebar" id="sidebar"><div class="brand"><span class="brand-mark">${icon('shield')}</span> ScopeGuard AI</div><div class="nav-caption">Workspace</div><nav class="nav-list">${navItems.map(([key,label,ico])=>`<button class="nav-item ${state.view===key||(state.view==='project'&&key==='projects')?'active':''}" data-action="navigate" data-view="${key}">${icon(ico)}<span>${label}</span>${key==='approvals'&&state.pendingCount?`<span class="version-badge" style="margin-left:auto;padding:3px 6px">${state.pendingCount}</span>`:''}</button>`).join('')}</nav><div class="nav-spacer"></div><div class="sidebar-project"><strong>Workspace aman</strong><span>Data proyek terisolasi untuk akun Anda dan tersimpan di database.</span></div><div class="profile"><div class="avatar">${esc((state.user.name||'U').slice(0,1).toUpperCase())}</div><div class="profile-copy"><strong>${esc(state.user.name)}</strong><span>${esc(state.user.email)}</span></div><button class="icon-button" title="Keluar" data-action="logout">${icon('logout')}</button></div></aside><section class="main-area"><header class="topbar"><div class="breadcrumb"><button class="icon-button mobile-menu" data-action="menu">${icon('menu')}</button><span>Workspace</span><span>›</span><strong>${esc(title)}</strong></div><div class="top-actions"><span class="muted-text hide-mobile" style="font-size:11px">${new Date().toLocaleDateString('id-ID',{weekday:'short',day:'numeric',month:'long'})}</span>${button(`${icon('plus')} Proyek baru`,'new-project','primary','')}</div></header><main class="main-content" id="main-content"><div class="boot"><span class="spinner"></span><span>Memuat data…</span></div></main></section></div>`;
-  loadView().catch(renderPageError);
-}
-function renderPageError(error){
-  const host=document.getElementById('main-content');
-  if(host)host.innerHTML=`<section class="card detail-section">${emptyState('Data belum dapat dimuat',error.message||'Periksa koneksi database dan coba lagi.',button(`${icon('history')} Coba lagi`,'retry-view','primary'))}</section>`;
-  showError(error);
-}
-async function loadView(){
-  const host=document.getElementById('main-content'); if(!host)return;
-  if(state.view==='dashboard') await viewDashboard(host);
-  else if(state.view==='projects') await viewProjects(host);
-  else if(state.view==='requests') await viewRequests(host);
-  else if(state.view==='approvals') await viewApprovals(host);
-  else if(state.view==='contracts') await viewContracts(host);
-  else if(state.view==='versions') await viewVersions(host);
-  else if(state.view==='activity') await viewActivity(host);
-  else if(state.view==='settings') await viewSettings(host);
-}
-function showError(error){toast(error.message||'Terjadi kesalahan.','error');}
-
-async function viewDashboard(host){
-  const data=await api('/dashboard'); const m=data.metrics;state.pendingCount=m.pending;
-  const max=Math.max(1,...data.activity.map(x=>Number(x.total)));
-  const monthNames=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
-  const activity=Array.from({length:6},(_,i)=>{const d=new Date();d.setMonth(d.getMonth()-(5-i));const key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;return {month:key,total:Number(data.activity.find(x=>x.month===key)?.total||0),label:monthNames[d.getMonth()]};});
-  host.innerHTML=`${heading('Ringkasan','Pantau proyek dan permintaan yang membutuhkan perhatian.',button(`${icon('plus')} Periksa permintaan klien`,'new-request','primary'))}
-    <div class="grid metrics">${metric('Total proyek',m.projects,'briefcase',`${m.active_projects} proyek aktif`)}${metric('Permintaan klien',m.requests,'inbox',`${m.pending} menunggu keputusan`)}${metric('Di luar kesepakatan',m.out_of_scope,'trend','Perlu ditinjau')}${metric('Perkiraan nilai perubahan',money(m.additional_value),'coins',`${money(m.approved_additional_value)} sudah disetujui`)}</div>
-    <div class="grid dashboard-grid"><section class="card"><div class="card-header"><div><h2>Aktivitas permintaan</h2><p>Permintaan baru selama enam bulan terakhir</p></div><div class="legend"><span><i class="active"></i>Permintaan</span></div></div><div class="card-body"><div class="activity-chart">${activity.map((x,i)=>`<div class="chart-col"><div class="chart-bars"><div class="chart-bar ${i===5?'current':''}" style="height:${Math.max(3,x.total/max*100)}%" title="${x.total} permintaan"></div></div><span class="chart-label">${x.label}</span></div>`).join('')}</div></div></section><section class="card"><div class="card-header"><div><h2>Permintaan terbaru</h2><p>Perlu ditinjau dan ditindaklanjuti</p></div><button class="text-link" data-action="navigate" data-view="requests">Lihat semua →</button></div><div class="request-list">${data.requests.length?data.requests.map(requestRow).join(''):emptyState('Belum ada permintaan','Tambahkan permintaan klien untuk mulai memantau pekerjaan di luar kesepakatan.')}</div></section></div>
-    <section class="card" style="margin-top:18px"><div class="card-header"><div><h2>Proyek terbaru</h2><p>Status dan aktivitas proyek Anda</p></div><button class="text-link" data-action="navigate" data-view="projects">Semua proyek →</button></div><div class="project-list">${data.projects.length?data.projects.map(projectRow).join(''):emptyState('Belum ada proyek','Buat proyek pertama untuk mulai mencatat kontrak dan daftar pekerjaan yang disepakati.',button(`${icon('plus')} Buat proyek`,'new-project','primary',''))}</div></section>`;
-}
-function metric(label,value,ico,note){return `<article class="card metric"><div class="metric-top"><span>${esc(label)}</span><span class="metric-icon">${icon(ico)}</span></div><div class="metric-value">${esc(value)}</div><div class="metric-note">${esc(note)}</div></article>`;}
-function projectRow(project){return `<button class="project-row" style="width:100%;background:none;border:0;text-align:left" data-action="open-project" data-id="${project.id}"><div class="project-symbol">${esc(project.name.slice(0,2).toUpperCase())}</div><div class="row-main"><strong>${esc(project.name)}</strong><span>${esc(project.client_name)} · ${project.request_count??project.scope_count??0} aktivitas tercatat</span></div><div class="row-end">${status(project.status)}<span class="muted">Tenggat ${dateLabel(project.deadline)}</span></div></button>`;}
-function requestRow(request){return `<button class="request-row" style="width:100%;background:none;border:0;text-align:left" data-action="open-request" data-id="${request.id}"><span class="metric-icon" style="flex:none;background:#f2f4f8;color:#7787a3">${icon('inbox')}</span><span class="row-main"><strong>${esc(request.title)}</strong><span>${esc(request.project_name||'Proyek')} · ${dateLabel(request.submitted_at)}</span></span><span class="row-end">${request.analysis_stale?'<span class="status ambiguous">Reanalisis</span>':request.classification?status(request.classification):status(request.status)}</span></button>`;}
-
-async function viewProjects(host){
-  await loadProjects();
-  const action=button(`${icon('plus')} Tambah proyek`,'new-project','primary');
-  host.innerHTML=`${heading('Proyek','Semua proyek, kontrak, dan daftar pekerjaan yang disepakati.',action)}<div class="card"><div class="card-header"><div><h2>${state.projects.length} proyek</h2><p>Pilih proyek untuk melihat detail dan riwayatnya.</p></div><div class="filters"><input class="search-input" id="project-search" placeholder="Cari nama proyek atau klien…" aria-label="Cari proyek"></div></div><div class="table-wrap"><table class="table"><thead><tr><th>Proyek</th><th>Klien</th><th>Status</th><th>Pekerjaan disepakati</th><th>Tenggat</th><th></th></tr></thead><tbody id="project-table">${state.projects.map(p=>`<tr><td class="primary-cell"><button class="text-link" data-action="open-project" data-id="${p.id}">${esc(p.name)}</button></td><td>${esc(p.client_name)}</td><td>${status(p.status)}</td><td>${p.scope_count||0} item</td><td>${dateLabel(p.deadline)}</td><td><div class="table-actions"><button class="icon-button" title="Edit" data-action="edit-project" data-id="${p.id}">${icon('edit')}</button><button class="icon-button" title="Buka" data-action="open-project" data-id="${p.id}">${icon('arrow')}</button></div></td></tr>`).join('')||`<tr><td colspan="6">${emptyState('Belum ada proyek','Buat proyek pertama Anda untuk mencatat kesepakatan dan daftar pekerjaan.')}</td></tr>`}</tbody></table></div></div>`;
-  document.getElementById('project-search')?.addEventListener('input',(e)=>{const q=e.target.value.toLowerCase();document.querySelectorAll('#project-table tr').forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(q));});
+  onSubmit('project', async (form) => {
+    if (!form.contract.files.length && /\[[^\]]*[A-Z]{3}[^\]]*\]/.test(form.contract_text.value)
+      && !await confirmAction('Masih ada bagian dalam kurung siku yang belum diisi. Tetap simpan?', {
+        title: 'Kontrak belum lengkap', confirmText: 'Tetap simpan'
+      })) return;
+    const data = new FormData(form);
+    if (!form.contract.files.length) data.delete('contract');
+    const { id } = await api('/projects', 'POST', data);
+    location.hash = `#/project/${id}`;
+  });
 }
 
-async function viewProject(){
-  const p=await api(`/projects/${state.selectedProject}`);const project=p.project;
-  const [scopesData,requestsData,contractsData,versionsData]=await Promise.all([
-    api(`/projects/${project.id}/scopes`),api(`/projects/${project.id}/requests`),api(`/projects/${project.id}/contracts`),api(`/projects/${project.id}/versions`)
-  ]);
-  return {project,scopes:scopesData.scopes,requests:requestsData.requests,contracts:contractsData.contracts,versions:versionsData.versions};
-}
-async function renderProject(){
-  renderShell();
-  const host=document.getElementById('main-content');
-  let projectData;
-  try{projectData=await viewProject();}catch(error){renderPageError(error);return;}
-  const {project,scopes,requests,contracts,versions}=projectData;
-  const tabs=[['overview','Ringkasan'],['scope','Daftar pekerjaan'],['requests','Permintaan klien'],['contracts','Kontrak'],['versions','Riwayat perubahan']];
-  const action=state.projectTab==='scope'?button(`${icon('plus')} Tambah pekerjaan`,'new-scope','primary'):state.projectTab==='requests'?button(`${icon('plus')} Periksa pesan baru`,'new-request','primary'):state.projectTab==='contracts'?button(`${icon('plus')} Tambah kontrak`,'new-contract','primary'):button(`${icon('edit')} Edit proyek`,'edit-selected-project','secondary');
-  let content='';
-  if(state.projectTab==='overview') content=projectOverview(project,scopes,requests,contracts);
-  if(state.projectTab==='scope') content=scopeList(scopes,project.id);
-  if(state.projectTab==='requests') content=requestList(requests);
-  if(state.projectTab==='contracts') content=contractList(contracts);
-  if(state.projectTab==='versions') content=versionList(versions);
-  host.innerHTML=`<div class="page-heading"><div><button class="text-link" data-action="navigate" data-view="projects">← Semua proyek</button><p class="eyebrow" style="margin-top:12px">${esc(project.client_name)}</p><h1>${esc(project.name)}</h1><p>${esc(project.description||'Kelola kontrak, daftar pekerjaan dan permintaan klien.')}</p></div><div class="action-row">${action}<button class="icon-button" title="Hapus proyek" data-action="delete-project" data-id="${project.id}">${icon('trash')}</button></div></div><div class="panel-tabs">${tabs.map(([id,label])=>`<button class="tab ${state.projectTab===id?'active':''}" data-action="project-tab" data-tab="${id}">${label}${id==='requests'?` <span class="muted-text">${requests.length}</span>`:''}</button>`).join('')}</div>${content}`;
-}
-function projectOverview(project,scopes,requests,contracts){
-  const cards=`<div class="grid metrics" style="grid-template-columns:repeat(3,1fr)">${metric('Nilai proyek',money(project.budget),'coins','Nilai saat ini')}${metric('Pekerjaan disepakati',scopes.length,'check',`${scopes.reduce((a,s)=>a+Number(s.estimated_hours),0)} estimasi jam`)}${metric('Permintaan',requests.length,'inbox',`${requests.filter(r=>['pending','analyzed','needs_clarification'].includes(r.status)).length} menunggu tindak lanjut`)}</div>`;
-  return `${cards}<div class="grid split"><section class="card detail-section"><h3>Daftar pekerjaan <span class="version-badge">${scopes.length} item</span></h3>${scopes.length?scopes.slice(0,5).map((s,i)=>scopeItem(s,i,false)).join(''):`<p>Belum ada pekerjaan yang dicatat. Tambahkan dari kontrak atau isi secara manual.</p>`}<button class="text-link" data-action="project-tab" data-tab="scope">Lihat daftar pekerjaan →</button></section><section class="card detail-section"><h3>Informasi proyek</h3><div class="settings-item"><div><strong>Status</strong><p>${pretty(project.status)}</p></div></div><div class="settings-item"><div><strong>Tanggal</strong><p>${dateLabel(project.start_date)} – ${dateLabel(project.deadline)}</p></div></div><div class="settings-item"><div><strong>Tarif per jam</strong><p>${Number(project.hourly_rate)?money(project.hourly_rate):'Belum diatur'}</p></div></div><div class="settings-item"><div><strong>Kontrak</strong><p>${contracts.length} dokumen atau ringkasan</p></div></div><div class="divider"></div><h3 style="margin-top:14px">Ringkasan kontrak</h3><p>${esc(project.contract_summary||'Belum ada ringkasan kontrak. Tambahkan kontrak agar AI memiliki dasar pembanding.')}</p></section></div><section class="card" style="margin-top:17px"><div class="card-header"><div><h2>Permintaan terbaru</h2><p>Pesan klien dalam proyek ini</p></div><button class="text-link" data-action="project-tab" data-tab="requests">Lihat semua →</button></div><div class="request-list">${requests.slice(0,4).map(requestRow).join('')||emptyState('Belum ada permintaan','Tempel pesan klien untuk memeriksa perubahan pekerjaan.')}</div></section>`;
-}
-function scopeItem(scope,i,actions=true){return `<div class="scope-item"><span class="scope-number">${String(i+1).padStart(2,'0')}</span><div class="scope-copy"><strong>${esc(scope.title)}</strong><p>${esc(scope.description||'Tidak ada deskripsi.')}</p><span class="scope-meta">${number(scope.quantity)} unit · ${number(scope.estimated_hours)} jam · ${scope.included_revisions} revisi${scope.category?` · ${esc(scope.category)}`:''}</span></div>${actions?`<div class="table-actions"><button class="icon-button" title="Edit" data-action="edit-scope" data-id="${scope.id}">${icon('edit')}</button><button class="icon-button" title="Hapus" data-action="delete-scope" data-id="${scope.id}">${icon('trash')}</button></div>`:''}</div>`;}
-function scopeList(scopes){return `<section class="card detail-section"><div style="display:flex;justify-content:space-between;gap:15px;align-items:center"><div><h3 style="margin:0">Daftar pekerjaan yang disepakati</h3><p style="margin:6px 0 0">Daftar ini menjadi dasar untuk memeriksa pesan klien.</p></div><span class="version-badge">${scopes.length} item</span></div><div style="margin-top:12px">${scopes.map((s,i)=>scopeItem(s,i)).join('')||emptyState('Daftar masih kosong','Tambahkan dari hasil pembacaan kontrak atau isi pekerjaan yang disepakati secara manual.')}</div></section>`;}
-function requestList(requests){return `<section class="card"><div class="card-header"><div><h2>Daftar permintaan</h2><p>Periksa alasan dan bukti sebelum mengambil keputusan.</p></div></div><div class="table-wrap"><table class="table"><thead><tr><th>Permintaan</th><th>Sumber</th><th>Status</th><th>Klasifikasi</th><th>Diterima</th><th></th></tr></thead><tbody>${requests.map(r=>`<tr><td class="primary-cell">${esc(r.title)}</td><td>${pretty(r.source)}</td><td>${status(r.status)}</td><td>${r.analysis_stale?'<span class="status ambiguous">Perlu dianalisis ulang</span>':r.classification?status(r.classification):'—'}</td><td>${dateLabel(r.submitted_at)}</td><td><button class="text-link" data-action="open-request" data-id="${r.id}">Buka →</button></td></tr>`).join('')||`<tr><td colspan="6">${emptyState('Belum ada permintaan','Tambahkan permintaan klien untuk mulai ditinjau.')}</td></tr>`}</tbody></table></div></section>`;}
-function contractList(contracts){return `<section class="card"><div class="card-header"><div><h2>Kontrak proyek</h2><p>PDF dibaca di server. Hasil AI perlu diperiksa dan dikonfirmasi sebelum masuk ke daftar pekerjaan.</p></div></div><div class="table-wrap"><table class="table"><thead><tr><th>Dokumen</th><th>Format</th><th>Status pembacaan</th><th>Diunggah</th><th></th></tr></thead><tbody>${contracts.map(c=>`<tr><td class="primary-cell">${esc(c.original_name)}</td><td>${c.mime_type==='application/pdf'?'PDF':'Teks'}</td><td>${c.extraction_status?status(c.extraction_status):'Belum dibaca'}</td><td>${dateLabel(c.uploaded_at)}</td><td><div class="table-actions"><button class="text-link" data-action="review-contract" data-id="${c.id}">${c.extraction_status==='confirmed'?'Lihat hasil':'Periksa hasil'} →</button>${c.mime_type==='application/pdf'?`<a class="icon-button" href="/api/contracts/${c.id}/download" title="Unduh PDF">${icon('download')}</a>`:''}<button class="icon-button" title="Hapus kontrak" data-action="delete-contract" data-id="${c.id}">${icon('trash')}</button></div></td></tr>`).join('')||`<tr><td colspan="5">${emptyState('Belum ada kontrak','Tambahkan PDF atau tempel isi kontrak agar daftar pekerjaan bisa disusun.')}</td></tr>`}</tbody></table></div></section>`;}
-function versionList(versions){return `<section class="card"><div class="card-header"><div><h2>Versi daftar pekerjaan</h2><p>Setiap perubahan scope menghasilkan riwayat versi baru.</p></div></div><div class="table-wrap"><table class="table"><thead><tr><th>Versi</th><th>Perubahan</th><th>Permintaan terkait</th><th>Diubah oleh</th><th>Tanggal</th><th></th></tr></thead><tbody>${versions.map(v=>`<tr><td><span class="version-badge">v${v.version_number}</span></td><td class="primary-cell">${esc(v.change_summary)}</td><td>${v.request_id?`#${v.request_id}`:'—'}</td><td>${esc(v.changed_by_name||'Anda')}</td><td>${dateLabel(v.created_at)}</td><td><button class="text-link" data-action="view-version" data-id="${v.id}">Detail →</button></td></tr>`).join('')||`<tr><td colspan="6">${emptyState('Belum ada versi','Riwayat dibuat saat daftar pekerjaan pertama kali diubah.')}</td></tr>`}</tbody></table></div></section>`;}
+function requestCard(r) {
+  const head = `
+    <div class="row between">
+      <b>Permintaan #${r.id}</b>
+      <span>${r.verdict ? badge(r.verdict, VERDICT[r.verdict]) : ''} ${badge(r.status, STATUS[r.status])}</span>
+    </div>
+    <p class="wrap">${esc(r.request_text)}</p>`;
 
-async function collectRequests(){await loadProjects();const groups=await Promise.all(state.projects.map(async p=>{const r=await api(`/projects/${p.id}/requests`);return r.requests.map(x=>({...x,classification:x.analysis_stale?null:x.classification,project_name:p.name}));}));return groups.flat().sort((a,b)=>new Date(b.submitted_at)-new Date(a.submitted_at));}
-async function viewRequests(host){const list=await collectRequests();host.innerHTML=`${heading('Periksa permintaan klien','Tempel pesan klien dan periksa apakah pekerjaannya sudah disepakati.',button(`${icon('plus')} Periksa pesan baru`,'new-request','primary'))}<section class="card"><div class="card-header"><div><h2>Semua permintaan</h2><p>Tinjau hasil analisis terhadap isi kontrak sebelum mengambil keputusan.</p></div><input class="search-input" id="request-search" placeholder="Cari permintaan…"></div><div class="table-wrap"><table class="table"><thead><tr><th>Permintaan</th><th>Proyek</th><th>Sumber</th><th>Status</th><th>Klasifikasi</th><th>Diterima</th><th></th></tr></thead><tbody id="request-table">${list.map(r=>`<tr><td class="primary-cell">${esc(r.title)}</td><td>${esc(r.project_name)}</td><td>${pretty(r.source)}</td><td>${status(r.status)}</td><td>${r.analysis_stale?'<span class="status ambiguous">Perlu dianalisis ulang</span>':r.classification?status(r.classification):'—'}</td><td>${dateLabel(r.submitted_at)}</td><td><button class="text-link" data-action="open-request" data-id="${r.id}">Tinjau →</button></td></tr>`).join('')||`<tr><td colspan="7">${emptyState('Belum ada permintaan','Catat permintaan klien untuk dibandingkan dengan daftar pekerjaan.')}</td></tr>`}</tbody></table></div></section>`;document.getElementById('request-search')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('#request-table tr').forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(q));});}
-async function viewApprovals(host){const list=await collectRequests();const actionable=list.filter(r=>['pending','analyzed','needs_clarification'].includes(r.status));host.innerHTML=`${heading('Persetujuan','Tinjau permintaan dan catat keputusan. Persetujuan perubahan di luar kesepakatan memperbarui daftar pekerjaan.', '')}<section class="card"><div class="card-header"><div><h2>Menunggu keputusan <span class="version-badge">${actionable.length}</span></h2><p>Permintaan yang belum diputuskan.</p></div></div><div class="table-wrap"><table class="table"><thead><tr><th>Permintaan</th><th>Proyek</th><th>Klasifikasi</th><th>Masuk</th><th></th></tr></thead><tbody>${actionable.map(r=>`<tr><td class="primary-cell">${esc(r.title)}</td><td>${esc(r.project_name)}</td><td>${r.analysis_stale?'<span class="status ambiguous">Perlu dianalisis ulang</span>':r.classification?status(r.classification):'<span class="muted-text">Belum dianalisis</span>'}</td><td>${dateLabel(r.submitted_at)}</td><td><button class="text-link" data-action="open-request" data-id="${r.id}">Tinjau →</button></td></tr>`).join('')||`<tr><td colspan="5">${emptyState('Tidak ada persetujuan tertunda','Permintaan yang menunggu keputusan akan tampil di sini.')}</td></tr>`}</tbody></table></div></section>`;}
-async function viewContracts(host){await loadProjects();let project=state.projects[0];if(!project){host.innerHTML=`${heading('Kontrak','Simpan file kontrak dan ringkasan yang terkait dengan proyek.')}${emptyState('Buat proyek terlebih dahulu','Kontrak harus terhubung ke salah satu proyek.',button(`${icon('plus')} Buat proyek`,'new-project','primary'))}`;return;}const chosen=Number(state.projects.find(p=>Number(p.id)===Number(state.contractProject))?.id||project.id);state.contractProject=chosen;const contracts=(await api(`/projects/${chosen}/contracts`)).contracts;host.innerHTML=`${heading('Kontrak','Simpan file kontrak dan ringkasan yang terkait dengan proyek.',button(`${icon('plus')} Tambah kontrak`,'new-contract','primary'))}<div class="filters"><label class="label" style="margin:0">Pilih proyek</label><select class="select" id="contract-project" style="max-width:320px">${state.projects.map(p=>`<option value="${p.id}" ${Number(p.id)===chosen?'selected':''}>${esc(p.name)} · ${esc(p.client_name)}</option>`).join('')}</select></div><div class="card">${contractList(contracts)}</div>`;}
-async function viewVersions(host){const rows=await Promise.all((await (async()=>{await loadProjects();return state.projects;})()).map(async p=>({p,versions:(await api(`/projects/${p.id}/versions`)).versions})));const all=rows.flatMap(({p,versions})=>versions.map(v=>({...v,project_name:p.name}))).sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));host.innerHTML=`${heading('Riwayat daftar pekerjaan','Jejak perubahan baseline berdasarkan versi dan request yang disetujui.')}${all.length?`<section class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Versi</th><th>Proyek</th><th>Perubahan</th><th>Request</th><th>Tanggal</th><th></th></tr></thead><tbody>${all.map(v=>`<tr><td><span class="version-badge">v${v.version_number}</span></td><td>${esc(v.project_name)}</td><td class="primary-cell">${esc(v.change_summary)}</td><td>${v.request_id?`#${v.request_id}`:'—'}</td><td>${dateLabel(v.created_at)}</td><td><button class="text-link" data-action="view-version" data-id="${v.id}">Detail →</button></td></tr>`).join('')}</tbody></table></div></section>`:emptyState('Belum ada perubahan baseline','Versi dibuat saat item baseline dibuat, diubah, dihapus, atau request disetujui.')}`;}
-async function viewActivity(host){const {logs}=await api('/audit-logs');host.innerHTML=`${heading('Riwayat aktivitas','Catatan aktivitas penting untuk membantu menelusuri keputusan dan perubahan.')}${logs.length?`<section class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Aktivitas</th><th>Objek</th><th>Proyek</th><th>Detail</th><th>Waktu</th></tr></thead><tbody>${logs.map(l=>`<tr><td class="primary-cell">${esc(pretty(l.action))}</td><td>${esc(l.object_type||'—')} ${l.object_id?`#${l.object_id}`:''}</td><td>${esc(l.project_name||'—')}</td><td>${esc(summarizeDetails(l.details))}</td><td>${dateLabel(l.created_at)}</td></tr>`).join('')}</tbody></table></div></section>`:emptyState('Riwayat aktivitas masih kosong','Aktivitas akan tercatat saat Anda menggunakan workspace.')}`;}
-function summarizeDetails(raw){let value=raw;if(typeof raw==='string'){try{value=JSON.parse(raw)}catch{}}return Object.entries(value||{}).map(([k,v])=>`${pretty(k)}: ${v}`).join(' · ')||'—';}
-async function viewSettings(host){
-  let ai={provider:'openrouter',model:'openrouter/free',configured:false,mode:'ai'};
-  try{({ai}=await api('/ai/status'));}catch(error){showError(error);}
-  const modeText=state.aiConnection?.error?'Sambungan gagal diuji':state.aiConnection?.connected?'Sambungan berhasil diuji':ai.mode==='simulation'?'SIMULASI lokal':ai.configured?'Key tersedia · koneksi belum diuji':'Key belum diatur';
-  host.innerHTML=`${heading('Pengaturan','Atur sambungan AI dan lihat cara data proyek diproses.')}<div class="grid split"><section class="card detail-section"><h3>Sambungan AI</h3><div class="settings-item"><div><strong>Status</strong><p>${esc(modeText)}</p></div></div><div class="settings-item"><div><strong>Penyedia dan model</strong><p>${esc(ai.provider)} · ${esc(ai.model)}</p></div></div><p>Untuk memakai AI sungguhan, isi <code>OPENROUTER_API_KEY</code> dan <code>OPENROUTER_MODEL</code> di file <code>.env</code> pada folder utama project (sejajar dengan <code>package.json</code>), lalu mulai ulang server. Key tidak disimpan atau ditampilkan di browser.</p><button class="btn btn-secondary" data-action="test-ai">${icon('spark')} Uji sambungan AI</button><div class="callout blue" style="margin-top:16px">Uji sambungan mengirim satu pesan tes tanpa data proyek. Jika provider gagal, aplikasi menampilkan error dan tidak diam-diam beralih ke simulasi.</div></section><section class="card detail-section"><h3>Privasi dan data</h3><p>PDF teks diekstrak di server. Dalam mode OpenRouter, teks kontrak, pesan klien, daftar pekerjaan, kutipan kontrak, dan permintaan sebelumnya yang relevan hanya dikirim setelah kamu menyetujui analisis atau pembuatan draft. Mode SIMULASI memproses data secara lokal.</p><p>PDF hasil scan tidak memiliki teks yang bisa dibaca otomatis. Tempel teks kontrak secara manual. ScopeGuard tidak mengirim pesan kepada klien dan AI tidak mengubah daftar pekerjaan tanpa konfirmasi.</p><div class="settings-item"><div><strong>Kontrak</strong><p>File hanya dapat dibuka oleh pemilik proyek.</p></div></div><div class="settings-item"><div><strong>Sesi</strong><p>Cookie HttpOnly, SameSite Lax, masa berlaku 12 jam.</p></div></div></section></div>`;
-}
+  if (r.status === 'new') return `<div class="card">${head}<button data-analyze="${r.id}">Analisis</button></div>`;
 
-async function renderRequest(){
-  renderShell();
-  const host=document.getElementById('main-content');
-  let data;
-  try{data=await api(`/requests/${state.requestId}`);}catch(error){renderPageError(error);return;}
-  const {request,analysis,analysis_stale,analysis_scope_count,impact,drafts,approvals,scopes}=data;
-  const project=state.projects.find(p=>Number(p.id)===Number(request.project_id));
-  const classification=analysis_stale?null:analysis?.classification;
-  const analysisReady=Boolean(analysis&&!analysis_stale&&request.status==='analyzed');
-  const clarificationRequired=Boolean(request.status==='needs_clarification'||(analysis?.classification==='AMBIGUOUS'&&Number(analysis.request_revision)===Number(request.revision)));
-  const canRequestClarification=request.status==='analyzed'&&analysis?.classification==='AMBIGUOUS';
-  const canEditAmbiguous=request.status==='analyzed'&&analysis?.classification==='AMBIGUOUS';
-  let evidence=[];try{evidence=Array.isArray(analysis?.supporting_evidence)?analysis.supporting_evidence:(typeof analysis?.supporting_evidence==='string'?JSON.parse(analysis.supporting_evidence):[]);}catch{}
-  const analysisPanel=analysis?`${analysis_stale?'<div class="callout" style="margin-top:14px">Pesan klien atau daftar pekerjaan berubah setelah analisis. Jalankan analisis ulang sebelum menghitung dampak atau menyetujui.</div>':''}<div class="divider"></div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${status(analysis.classification)}<span class="muted-text" style="font-size:11px">Tingkat keyakinan AI ${Math.round(Number(analysis.confidence)*100)}%</span><span class="version-badge">${esc(analysis.model_label||'SIMULASI')}</span><span class="scope-meta">Daftar pekerjaan v${analysis.baseline_version_id}</span></div><p>${esc(analysis.explanation)}</p><div class="evidence"><strong>Bukti yang ditemukan</strong>${evidence.length?`<ul>${evidence.map(item=>`<li>${formatEvidence(item,scopes)}</li>`).join('')}</ul>`:'<p>AI tidak menemukan kutipan yang cukup untuk ditampilkan.</p>'}</div><p><strong>Saran langkah berikutnya:</strong> ${esc(analysis.recommendation)}</p><p class="field-hint">Hasil AI adalah saran untuk ditinjau, bukan keputusan hukum atau persetujuan otomatis.</p>`:'<div class="callout blue" style="margin-top:15px">Belum dianalisis. Tekan “Analisis dengan AI” untuk membandingkan pesan ini dengan kontrak dan daftar pekerjaan.</div>';
-  const baselineGuidance=scopes.length===0?`<div class="callout" style="margin-top:14px"><strong>Daftar pekerjaan yang disepakati masih kosong.</strong><p>Periksa kontrak lalu konfirmasi daftar pekerjaan agar pesan klien bisa dibandingkan.</p><button class="btn btn-secondary btn-sm" data-action="open-baseline" data-project-id="${request.project_id}">Periksa kontrak</button></div>`:'';
-  const ambiguousGuidance=analysis?.classification==='AMBIGUOUS'&&request.status==='analyzed'?`<div class="callout blue" style="margin-top:14px"><strong>AI perlu satu detail tambahan.</strong><p>Baca pertanyaan di atas, minta jawaban klien, lalu tambahkan jawabannya ke pesan.</p><button class="btn btn-secondary btn-sm" data-action="edit-request">Lengkapi pesan klien</button></div>`:'';
-  let impactPanel='';
-  const finalized=['approved','rejected'].includes(request.status);
-  if(classification==='OUT_OF_SCOPE'&&(analysisReady||finalized)){
-    const impactForm=analysisReady?`<form id="impact-form"><div class="form-grid"><div class="field"><label class="label">Jam tambahan</label><input class="input" name="additional_hours" type="number" min="0" step="0.01" value="${impact?.additional_hours??analysis?.suggested_hours??''}" required></div><div class="field"><label class="label">Tarif per jam (Rp)</label><input class="input" name="hourly_rate" type="number" min="0" step="1000" value="${impact?.hourly_rate??project?.hourly_rate??0}" required></div><div class="field"><label class="label">Biaya tambahan (Rp)</label><input class="input" name="additional_expenses" type="number" min="0" step="1000" value="${impact?.additional_expenses??0}"></div><div class="field"><label class="label">Hari tambahan</label><input class="input" name="additional_days" type="number" min="0" step="1" value="${impact?.additional_days??analysis?.suggested_days??0}"></div><div class="field form-span"><label class="label">Kapasitas tersedia (jam)</label><input class="input" name="available_capacity" type="number" min="0" step="0.5" value="${impact?.available_capacity??''}" placeholder="Opsional"></div></div><button class="btn btn-secondary btn-sm" type="submit">${icon('bolt')} Hitung dampak</button></form>`:'';
-    const estimateNote=analysis.model_label!=='SIMULASI'&&(analysis.suggested_hours!==null||analysis.suggested_days!==null)?`<div class="callout blue" style="margin-top:12px">Perkiraan awal AI: ${analysis.suggested_hours===null?'jam belum diperkirakan':`${number(analysis.suggested_hours)} jam`}, ${analysis.suggested_days===null?'hari belum diperkirakan':`${number(analysis.suggested_days)} hari`}. Ubah bila perlu sebelum menyimpan.</div>`:'';
-    const impactResult=impact?`<div class="divider"></div><div class="impact-result"><div class="impact-box"><span>Biaya tambahan</span><strong>${money(impact.total_additional_cost)}</strong></div><div class="impact-box"><span>Nilai proyek setelah perubahan*</span><strong>${money(impact.estimated_new_project_value)}</strong></div><div class="impact-box"><span>Durasi / kapasitas</span><strong>${number(impact.additional_days)} hari · ${esc(pretty(impact.capacity_impact))}</strong></div></div><p class="muted-text" style="font-size:10px">*Estimasi menjadi nilai proyek setelah disetujui.</p>`:'<div class="callout blue" style="margin-top:13px">Belum ada kalkulasi dampak yang tersimpan untuk analisis ini.</div>';
-    impactPanel=`${estimateNote}${impactForm}${impactResult}`;
-  }else{
-    const message=analysis_stale?'Analisis perlu diperbarui sebelum kalkulasi.':classification==='AMBIGUOUS'?'Minta klarifikasi klien dan analisis ulang sebelum menghitung biaya.':classification==='DUPLICATE'?'Permintaan duplikat tidak menghasilkan kalkulasi terpisah.':classification==='IN_SCOPE'?'Permintaan ini cocok dengan baseline; tidak ada biaya tambahan yang dihitung.':'Jalankan analisis dan pastikan hasilnya Di luar kesepakatan sebelum menghitung biaya.';
-    impactPanel=`<div class="callout blue" style="margin-top:13px">${esc(message)}</div>`;
+  const analysis = `
+    ${r.ai_source === 'SIMULASI' ? '<div class="notice">Hasil simulasi, bukan analisis kecerdasan artifisial.</div>' : ''}
+    <p class="wrap"><b>Alasan:</b> ${miring(r.reason)}</p>
+    ${r.contract_evidence ? `<p class="wrap"><b>Bagian kontrak:</b> “${esc(r.contract_evidence)}”</p>` : ''}
+    <p class="wrap"><b>Rekomendasi:</b> ${miring(r.recommendation)}</p>
+    ${r.estimate_detail ? `<p><b>Dasar estimasi</b> <span class="muted">(perkiraan kecerdasan artifisial, mohon diperiksa)</span></p><div class="wrap">${miring(r.estimate_detail)}</div>` : ''}`;
+
+  if (r.status !== 'analyzed') {
+    return `<div class="card">${head}${analysis}
+      <p><b>Tambahan:</b> ${Number(r.extra_hours)} jam · ${r.extra_days} hari · ${rupiah(r.extra_cost)}</p>
+      <details><summary>Draf pesan untuk klien</summary><pre>${esc(r.draft_message)}</pre></details>
+      <p class="muted">${STATUS[r.status]} pada ${dateTime(r.decided_at)}${r.decision_note ? ' · ' + esc(r.decision_note) : ''}</p>
+    </div>`;
   }
-  const decisionPanel=['approved','rejected'].includes(request.status)
-    ? `<div class="callout blue">Permintaan ini sudah ${esc(pretty(request.status).toLowerCase())}. ${request.status==='approved'&&classification==='IN_SCOPE'?'Daftar pekerjaan tidak berubah karena pekerjaan sudah termasuk kesepakatan.':request.status==='approved'?'Perubahan baseline tercatat dalam versi baru.':'Lihat riwayat keputusan untuk detail.'}</div>`
-    : request.status==='needs_clarification'
-      ? `<div class="callout blue">Menunggu jawaban klien. Setelah detail diterima, ubah pesan untuk mencatat jawabannya lalu jalankan analisis ulang.</div><button class="btn btn-danger btn-sm" style="margin-top:10px" data-action="reject">Tolak permintaan</button>`
-      : `<p>Permintaan yang perlu diperjelas harus mendapat jawaban klien. Permintaan duplikat tidak dapat disetujui sebagai perubahan baru. Hanya persetujuan untuk pekerjaan di luar kesepakatan dengan hitungan terbaru yang menambah daftar pekerjaan; pekerjaan yang sudah disepakati tidak mengubah biaya atau daftar.</p><div class="action-row">${analysisReady&&(classification==='OUT_OF_SCOPE'&&impact||classification==='IN_SCOPE')?`<button class="btn btn-primary btn-sm" data-action="approve" data-classification="${classification}">${icon('check')} ${classification==='IN_SCOPE'?'Setujui tanpa perubahan':'Setujui & perbarui daftar'}</button>`:''}<button class="btn btn-danger btn-sm" data-action="reject">Tolak</button></div>${canRequestClarification?`<button class="text-link" style="margin-top:8px" data-action="clarify">Minta klarifikasi</button>`:''}${classification==='DUPLICATE'?'<div class="callout" style="margin-top:12px">Tinjau permintaan sebelumnya atau tolak permintaan duplikat.</div>':''}${!analysisReady?'<div class="callout blue" style="margin-top:12px">Analisis terbaru diperlukan sebelum persetujuan.</div>':''}`;
-  const canGenerateDraft=analysisReady&&classification!=='DUPLICATE'&&(classification!=='OUT_OF_SCOPE'||Boolean(impact));
-  const draftSection=`<section class="card detail-section"><h3>Draft negosiasi</h3><p>Draft disimpan di workspace dan tidak dikirim otomatis.</p>${drafts.length?drafts.map(d=>`<form class="draft-form" data-draft-id="${d.id}"><textarea class="textarea" name="body" rows="9">${esc(d.body)}</textarea><div class="action-row" style="margin-top:9px"><button class="btn btn-primary btn-sm" type="submit">Simpan perubahan</button><button class="btn btn-secondary btn-sm" type="button" data-action="copy-draft" data-id="${d.id}">${icon('copy')} Salin</button></div></form>`).join(''):''}${canGenerateDraft?`<button class="btn btn-secondary btn-sm" style="margin-top:8px" data-action="generate-draft">${icon('spark')} ${drafts.length?'Buat draft baru':'Buat draft'}</button>`:`<div class="callout blue" style="margin-top:12px">${classification==='DUPLICATE'?'Permintaan duplikat tidak memerlukan draft terpisah.':classification==='OUT_OF_SCOPE'?'Hitung dampak terlebih dahulu untuk menyusun draft negosiasi.':'Analisis terkini diperlukan sebelum membuat draft.'}</div>`}</section>`;
-  host.innerHTML=`<div class="page-heading"><div><button class="text-link" data-action="back-requests">← Daftar permintaan</button><p class="eyebrow" style="margin-top:12px">${esc(project?.name||'Proyek')}</p><h1>${esc(request.title)}</h1><p>Diterima ${dateLabel(request.submitted_at)} · Sumber ${pretty(request.source)} · ${status(request.status)}</p></div><div class="action-row">${(['pending','needs_clarification'].includes(request.status)||canEditAmbiguous)?`<button class="btn btn-secondary" data-action="edit-request">${icon('edit')} Edit</button>`:''}${!['approved','rejected'].includes(request.status)?`<button class="btn btn-secondary" data-action="delete-request">${icon('trash')} Hapus</button>`:''}</div></div><div class="grid split"><div class="grid"><section class="card detail-section"><h3>Pesan klien</h3><p>${esc(request.client_message||request.description||'Belum ada pesan atau detail tambahan.')}</p>${request.description&&request.client_message?`<div class="divider"></div><span class="label">Deskripsi internal</span><p>${esc(request.description)}</p>`:''}</section><section class="card detail-section"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><h3 style="margin:0">Perbandingan dengan daftar pekerjaan</h3><p style="margin:6px 0 0">Dibandingkan dengan ${analysis?analysis_scope_count:scopes.length} pekerjaan yang disepakati.</p></div><button class="btn btn-secondary btn-sm" data-action="analyze" ${clarificationRequired?'disabled title="Tunggu jawaban klien, edit request, lalu analisis ulang."':''}>${icon('spark')} ${clarificationRequired?'Menunggu klarifikasi':analysis?'Analisis ulang dengan AI':'Analisis dengan AI'}</button></div>${baselineGuidance}${ambiguousGuidance}${analysisPanel}</section>${draftSection}</div><div class="grid"><section class="card detail-section"><h3>Dampak biaya dan waktu</h3><p>Perkiraan biaya hanya tersedia untuk permintaan Di luar kesepakatan yang sudah dianalisis.</p>${impactPanel}</section><section class="card detail-section"><h3>Keputusan</h3>${decisionPanel}</section>${approvals.length?`<section class="card detail-section"><h3>Riwayat keputusan</h3>${approvals.map(a=>`<div class="scope-item"><div class="scope-copy"><strong>${esc(pretty(a.decision))}</strong><p>${esc(a.reason||'Tidak ada alasan tambahan.')}</p><span class="scope-meta">${dateLabel(a.decided_at)}</span></div></div>`).join('')}</section>`:''}</div></div>`;
+
+  return `<div class="card">${head}${analysis}
+    <form data-decision="${r.id}">
+      <label>Kesimpulan (boleh Anda koreksi)
+        <select name="verdict">${Object.entries(VERDICT).map(([k, v]) => `<option value="${k}" ${k === r.verdict ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      </label>
+      <div class="grid">
+        <label>Jam tambahan<input name="extra_hours" type="number" min="0" step="0.01" value="${Number(r.extra_hours)}"></label>
+        <label>Tambahan waktu (hari)<input name="extra_days" type="number" min="0" step="1" value="${r.extra_days}"></label>
+        <label>Biaya tambahan
+          <span class="currency-input"><span aria-hidden="true">Rp</span><input name="extra_cost" type="text" inputmode="numeric" autocomplete="off" value="${Number(r.extra_cost).toLocaleString('id-ID')}"></span>
+        </label>
+      </div>
+      <p class="muted">Biaya, jam, dan hari hanya dihitung jika kesimpulannya "Di luar kontrak".</p>
+      <label>Draf pesan untuk klien<textarea name="draft_message" rows="7">${esc(r.draft_message)}</textarea></label>
+      <label>Catatan keputusan (opsional)<input name="decision_note" maxlength="500" value="${esc(r.decision_note)}"></label>
+      <div class="row">
+        <button class="ok" value="approve">Setujui</button>
+        <button class="danger" value="reject">Tolak</button>
+        <button class="alt" value="save">Simpan koreksi</button>
+        <button type="button" class="alt" data-copy>Salin draf</button>
+        <button type="button" class="alt" data-analyze="${r.id}">Analisis ulang</button>
+      </div>
+    </form>
+  </div>`;
 }
 
-function formatEvidence(item, scopes){
-  if(typeof item==='string') return esc(item);
-  if(!item||typeof item!=='object') return 'Kutipan tidak tersedia.';
-  const quote=esc(item.quote||'');
-  if(item.source==='contract') return `Kontrak · ${item.page_number?`halaman ${esc(item.page_number)}`:'teks yang ditempel'}: “${quote}”`;
-  if(item.source==='baseline'){
-    const scope=scopes.find(x=>Number(x.id)===Number(item.scope_id));
-    return `Daftar pekerjaan${scope?` · ${esc(scope.title)}`:''}: “${quote}”`;
-  }
-  if(item.source==='client_message') return `Pesan klien: “${quote}”`;
-  return 'Bukti tidak dikenali.';
-}
+async function projectPage(id) {
+  const [{ project, requests, logs, totals }, notice] = await Promise.all([api(`/projects/${id}`), aiNotice()]);
+  app.innerHTML = `${notice}
+    <a href="#/">← Semua proyek</a>
+    <h1>${esc(project.name)}</h1>
+    <p class="muted">Klien: ${esc(project.client_name)} · Tarif ${rupiah(project.hourly_rate)}/jam</p>
+    <div class="grid">
+      <div class="card">Nilai proyek<b>${rupiah(totals.value)}</b><span class="muted">tambahan ${rupiah(totals.extra_cost)}</span></div>
+      <div class="card">Durasi<b>${totals.duration} hari</b><span class="muted">tambahan ${totals.extra_days} hari</span></div>
+      <div class="card">Jam tambahan<b>${totals.extra_hours} jam</b><span class="muted">dari perubahan disetujui</span></div>
+    </div>
+    <h2>Kontrak</h2>
+    <details class="card"><summary>Lihat isi kontrak ${project.contract_filename ? '(' + esc(project.contract_filename) + ')' : ''}</summary><pre>${esc(project.contract_text)}</pre></details>
+    <h2>Permintaan tambahan dari klien</h2>
+    <form id="request" class="card">
+      <label>Tulis atau tempel permintaan klien<textarea name="request_text" rows="3" required maxlength="5000"></textarea></label>
+      <button>Simpan &amp; analisis</button>
+    </form>
+    ${requests.map(requestCard).join('')}
+    <h2>Riwayat aktivitas</h2>
+    <div class="card"><ul>${logs.map((l) => `<li>${miring(l.message)} <span class="muted">${dateTime(l.created_at)}</span></li>`).join('')}</ul></div>
+    <button class="danger" id="delete">Hapus proyek</button>`;
 
-function openModal(title,description,body,submitLabel='Simpan'){
-  modal.innerHTML=`<form id="modal-form"><div class="modal-head"><div><h2>${esc(title)}</h2><p>${esc(description||'Perubahan akan disimpan ke database.')}</p></div><button class="icon-button" type="button" data-action="close-modal">${icon('close')}</button></div><div class="modal-body">${body}</div><div class="modal-foot"><button class="btn btn-secondary" type="button" data-action="close-modal">Batal</button><button class="btn btn-primary" type="submit">${submitLabel}</button></div></form>`;modal.showModal();
-}
-function projectForm(project={}){
-  const fields=`<div class="field"><label class="label">Nama proyek</label><input class="input" name="name" required maxlength="180" value="${esc(project.name||'')}" placeholder="Contoh: Website toko online"></div><div class="field"><label class="label">Nama klien</label><input class="input" name="client_name" required maxlength="180" value="${esc(project.client_name||'')}" placeholder="Nama orang atau perusahaan"></div><input type="hidden" name="contract_summary" value="${esc(project.contract_summary||'')}"><details class="disclosure" ${project.id?'':'open'}><summary>${project.id?'Tambahkan kontrak baru (opsional)':'Tambahkan kontrak sekarang (opsional)'}</summary><div class="field" style="margin-top:14px"><label class="label">Unggah kontrak PDF</label><input class="input" name="file" type="file" accept="application/pdf,.pdf"><span class="field-hint">PDF teks dapat dibaca otomatis. PDF hasil scan perlu ditempel isinya secara manual.</span></div><div class="field"><label class="label">Atau tempel isi kontrak</label><textarea class="textarea" name="new_contract_text" rows="5" placeholder="Tempel bagian kontrak yang menjelaskan pekerjaan, batas revisi, durasi, dan pengecualian."></textarea></div><label class="consent-row"><input type="checkbox" name="ai_consent" value="true"><span>Saya setuju isi kontrak diproses untuk menyusun daftar pekerjaan. Dalam mode OpenRouter, teks dikirim ke layanan eksternal; mode SIMULASI memprosesnya secara lokal.</span></label></details><details class="disclosure"><summary>Pengaturan proyek lainnya (opsional)</summary><div class="form-grid" style="margin-top:14px"><div class="field"><label class="label">Nilai proyek (Rp)</label><input class="input" name="budget" type="number" min="0" step="1000" value="${project.budget??0}"></div><div class="field"><label class="label">Tarif per jam (Rp)</label><input class="input" name="hourly_rate" type="number" min="0" step="1000" value="${project.hourly_rate??0}"></div><div class="field"><label class="label">Tanggal mulai</label><input class="input" name="start_date" type="date" value="${String(project.start_date||'').slice(0,10)}"></div><div class="field"><label class="label">Tenggat</label><input class="input" name="deadline" type="date" value="${String(project.deadline||'').slice(0,10)}"></div><div class="field form-span"><label class="label">Deskripsi singkat</label><textarea class="textarea" name="description" rows="2">${esc(project.description||'')}</textarea></div></div></details>`;
-  openModal(project.id?'Edit proyek':'Buat proyek','Mulai dengan nama proyek dan nama klien. Detail lain bisa ditambahkan nanti.',fields);
-  document.getElementById('modal-form').dataset.type='project';document.getElementById('modal-form').dataset.id=project.id||'';
-}
-function scopeForm(scope={}){const body=`<div class="field"><label class="label">Judul scope</label><input class="input" name="title" required maxlength="220" value="${esc(scope.title||'')}" placeholder="Dashboard admin"></div><div class="field"><label class="label">Deskripsi</label><textarea class="textarea" name="description" rows="3">${esc(scope.description||'')}</textarea></div><div class="form-grid"><div class="field"><label class="label">Kuantitas</label><input class="input" name="quantity" type="number" min="0.1" step="0.1" value="${scope.quantity??1}"></div><div class="field"><label class="label">Estimasi jam</label><input class="input" name="estimated_hours" type="number" min="0" step="0.5" value="${scope.estimated_hours??0}"></div><div class="field"><label class="label">Revisi termasuk</label><input class="input" name="included_revisions" type="number" min="0" step="1" value="${scope.included_revisions??0}"></div><div class="field"><label class="label">Kategori</label><input class="input" name="category" value="${esc(scope.category||'')}" placeholder="Desain, pengembangan…"></div></div>`;openModal(scope.id?'Edit pekerjaan':'Tambah pekerjaan','Perubahan akan membuat snapshot versi baru.',body);document.getElementById('modal-form').dataset.type='scope';document.getElementById('modal-form').dataset.id=scope.id||'';}
-function requestForm(request={}){const options=state.projects.map(p=>`<option value="${p.id}" ${Number(p.id)===Number(request.project_id||state.selectedProject)?'selected':''}>${esc(p.name)} · ${esc(p.client_name)}</option>`).join('');const body=`<div class="field"><label class="label">Proyek</label><select class="select" name="project_id" required>${options}</select></div><div class="field"><label class="label">Pesan dari klien</label><textarea class="textarea" name="client_message" rows="7" required placeholder="Tempel pesan klien apa adanya. Contoh: Bisa tambahkan fitur unduh laporan Excel untuk semua cabang?">${esc(request.client_message||request.description||'')}</textarea><span class="field-hint">Judul permintaan akan dibuat otomatis dari pesan. Detail tambahan bisa diminta setelah analisis jika memang diperlukan.</span></div><details class="disclosure"><summary>Tambahkan sumber pesan (opsional)</summary><div class="field" style="margin-top:12px"><label class="label">Diterima melalui</label><select class="select" name="source">${[['manual','Lainnya'],['email','Email'],['whatsapp','WhatsApp']].map(([v,l])=>`<option value="${v}" ${request.source===v?'selected':''}>${l}</option>`).join('')}</select></div></details>`;openModal(request.id?'Lengkapi pesan klien':'Periksa permintaan klien','Pilih proyek, tempel pesan, lalu jalankan analisis.',body,request.id?'Simpan pesan':'Simpan permintaan');document.getElementById('modal-form').dataset.type='request';document.getElementById('modal-form').dataset.id=request.id||'';}
-function contractForm(){const body=`<div class="field"><label class="label">Pilih proyek</label><select class="select" name="project_id" required>${state.projects.map(p=>`<option value="${p.id}" ${Number(p.id)===Number(state.selectedProject||state.contractProject)?'selected':''}>${esc(p.name)} · ${esc(p.client_name)}</option>`).join('')}</select></div><div class="field"><label class="label">Unggah kontrak PDF</label><input class="input" name="file" type="file" accept="application/pdf,.pdf"><span class="field-hint">PDF teks dapat dibaca otomatis. Batas unggah 10 MB.</span></div><div class="field"><label class="label">Atau tempel isi kontrak</label><textarea class="textarea" name="contract_text" rows="5" placeholder="Tempel bagian kontrak yang menjelaskan pekerjaan dan batasannya."></textarea></div><label class="consent-row"><input type="checkbox" name="ai_consent" value="true"><span>Saya setuju isi kontrak diproses untuk dianalisis. Dalam mode OpenRouter, teks dikirim ke layanan eksternal; mode SIMULASI memprosesnya secara lokal.</span></label><p class="field-hint">PDF hasil scan tidak terbaca sebagai teks; tempel isinya secara manual. Tanpa persetujuan, isi kontrak hanya dibaca dan disimpan di server.</p>`;openModal('Tambah kontrak','Periksa mode AI di Pengaturan. Isi kontrak tidak dikirim ke layanan eksternal tanpa persetujuan.',body,'Simpan & periksa kontrak');document.getElementById('modal-form').dataset.type='contract';}
+  const refresh = () => projectPage(id);
+  const analyze = async (requestId) => {
+    toast('Menganalisis…');
+    await api(`/requests/${requestId}/analyze`, 'POST');
+    toast('Analisis selesai. Periksa hasilnya sebelum menyetujui.');
+  };
 
-function contractExtractionModal(data){
-  const extraction=data.extraction||{};const suggestions=data.suggestions||[];const contract=data.contract||{};
-  const findings=(title,items)=>items?.length?`<div class="finding-group"><strong>${esc(title)}</strong><ul>${items.map(item=>`<li>${esc(item.text)} <span class="scope-meta">${item.page_number?`Halaman ${esc(item.page_number)}`:'Teks ditempel'} · “${esc(item.evidence_quote)}”</span></li>`).join('')}</ul></div>`:'';
-  const scopeCards=suggestions.length?suggestions.map(item=>{
-    const added=item.selection_state==='added';
-    return `<article class="contract-suggestion" data-suggestion-id="${item.id}"><label class="suggestion-check"><input class="suggestion-selected" type="checkbox" ${added?'checked disabled':item.selection_state==='excluded'?'':'checked'}><strong>${esc(item.title)}</strong>${added?'<span class="version-badge">Sudah ditambahkan</span>':''}</label><details class="disclosure suggestion-details"><summary>Periksa atau edit pekerjaan</summary><div class="form-grid" style="margin-top:12px"><div class="field form-span"><label class="label">Nama pekerjaan</label><input class="input suggestion-title" value="${esc(item.title)}" ${added?'readonly':''}></div><div class="field form-span"><label class="label">Penjelasan</label><textarea class="textarea suggestion-description" rows="2" ${added?'readonly':''}>${esc(item.description)}</textarea></div><div class="field"><label class="label">Jumlah</label><input class="input suggestion-quantity" type="number" min="0.1" step="0.1" value="${item.quantity??1}" ${added?'readonly':''}></div><div class="field"><label class="label">Kategori</label><input class="input suggestion-category" value="${esc(item.category||'')}" ${added?'readonly':''}></div><div class="field"><label class="label">Perkiraan jam</label><input class="input suggestion-hours" type="number" min="0" step="0.5" value="${item.estimated_hours??''}" ${added?'readonly':''}></div><div class="field"><label class="label">Revisi termasuk</label><input class="input suggestion-revisions" type="number" min="0" step="1" value="${item.included_revisions??''}" ${added?'readonly':''}></div></div><div class="evidence"><strong>Bukti kontrak · ${item.page_number?`halaman ${esc(item.page_number)}`:'teks ditempel'}</strong><p>“${esc(item.evidence_quote)}”</p></div></details></article>`;
-  }).join(''):emptyState('Belum ada pekerjaan yang dikenali','Periksa teks kontrak. Kamu tetap bisa menambahkan pekerjaan secara manual pada tab Daftar pekerjaan.');
-  const needsAnalyze=['local_only','ai_failed','manual_required'].includes(extraction.status)||!extraction.status;
-  const manualInput=extraction.status==='manual_required'?`<div class="field"><label class="label">Tempel isi kontrak yang bisa dibaca</label><textarea class="textarea" name="manual_text" rows="7" required placeholder="PDF ini tampaknya berupa scan. Salin isi kontrak yang menjelaskan pekerjaan dan batasannya."></textarea></div>`:'';
-  const reanalyze=needsAnalyze?`<div class="divider"></div>${manualInput}<label class="consent-row"><input type="checkbox" name="ai_consent" value="true" required><span>Saya setuju teks kontrak diproses untuk membuat daftar pekerjaan. Dalam mode OpenRouter, teks dikirim ke layanan eksternal; mode SIMULASI memprosesnya secara lokal.</span></label><p class="field-hint">Periksa mode dan sambungan AI di Pengaturan.</p>`:'';
-  const summary=extraction.summary?`<section class="extraction-summary"><strong>Ringkasan AI · ${esc(extraction.provider_model||'SIMULASI')}</strong><p>${esc(extraction.summary)}</p>${findings('Batas pekerjaan',extraction.limits)}${findings('Ketentuan revisi',extraction.revision_terms)}${findings('Durasi',extraction.duration_terms)}${findings('Pengecualian',extraction.exceptions)}</section>`:'';
-  const statusNote=extraction.status==='manual_required'?'<div class="callout">PDF ini tidak memiliki teks yang bisa dibaca. Tempel isi kontrak secara manual.</div>':extraction.status==='ai_failed'?`<div class="callout">PDF sudah dibaca di server, tetapi AI belum berhasil: ${esc(extraction.error_message||'Periksa sambungan AI lalu coba lagi.')}</div>`:extraction.status==='local_only'?'<div class="callout blue">Teks tersimpan dan belum dikirim ke AI. Centang persetujuan di bawah untuk menyusun daftar pekerjaan.</div>':extraction.status==='confirmed'?'<div class="callout blue">Daftar pekerjaan terpilih sudah ditambahkan ke proyek. Perubahan tercatat pada riwayat versi.</div>':'';
-  const body=`${statusNote}${summary}<div class="suggestion-list">${scopeCards}</div>${reanalyze}`;
-  const canConfirm=extraction.status==='ready'&&suggestions.some(item=>item.selection_state!=='added');
-  openModal(contract.original_name||'Hasil pembacaan kontrak','Periksa kutipan dan daftar pekerjaan. Tidak ada butir yang masuk ke proyek sebelum kamu mengonfirmasi.',body,
-    canConfirm?'Konfirmasi & simpan pekerjaan':needsAnalyze?'Analisis teks kontrak':suggestions.some(item=>item.selection_state==='added')?'Tutup':'Selesai');
-  const form=document.getElementById('modal-form');
-  if(canConfirm){form.dataset.type='contract-confirm';form.dataset.contractId=contract.id;}
-  else if(needsAnalyze){form.dataset.type='contract-analyze';form.dataset.contractId=contract.id;}
-  else{form.dataset.type='view-only';const submit=form.querySelector('.modal-foot .btn-primary');submit.type='button';submit.dataset.action='close-modal';form.querySelector('.modal-foot .btn-secondary').remove();}
-}
+  onSubmit('request', async (form) => {
+    const { id: requestId } = await api(`/projects/${id}/requests`, 'POST', Object.fromEntries(new FormData(form)));
+    try { await analyze(requestId); }
+    finally { await refresh(); }
+  });
 
-document.addEventListener('click',async(e)=>{
-  const el=e.target.closest('[data-action]');if(!el)return;const action=el.dataset.action;const id=el.dataset.id;
-  try{
-    if(action==='auth-switch'){renderAuth(document.getElementById('auth-form')?.dataset.mode==='register'?'login':'register');return;}
-    if(action==='navigate'){state.view=el.dataset.view;state.selectedProject=null;render();return;}
-    if(action==='retry-view'){if(state.view==='project')await renderProject();else if(state.view==='request')await renderRequest();else render();return;}
-    if(action==='menu'){document.getElementById('sidebar')?.classList.toggle('open');return;}
-    if(action==='logout'){await api('/auth/logout',{method:'POST',body:'{}'});state.user=null;render();return;}
-    if(action==='new-project'){projectForm();return;}
-    if(action==='open-project'){state.selectedProject=id;state.projectTab='overview';state.view='project';await renderProject();return;}
-    if(action==='open-baseline'){state.selectedProject=el.dataset.projectId;state.projectTab='contracts';state.view='project';await renderProject();return;}
-    if(action==='edit-project'){const p=state.projects.find(x=>Number(x.id)===Number(id));projectForm(p);return;}
-    if(action==='edit-selected-project'){const {project}=await api(`/projects/${state.selectedProject}`);projectForm(project);return;}
-    if(action==='project-tab'){state.projectTab=el.dataset.tab;await renderProject();return;}
-    if(action==='delete-project'){if(!confirm('Hapus proyek dan semua data terkait? Tindakan ini tidak dapat dibatalkan.'))return;await api(`/projects/${id}`,{method:'DELETE'});toast('Proyek dihapus.');await loadProjects();state.view='projects';render();return;}
-    if(action==='new-scope'){scopeForm();return;}
-    if(action==='edit-scope'){const {scopes}=await api(`/projects/${state.selectedProject}/scopes`);scopeForm(scopes.find(s=>Number(s.id)===Number(id)));return;}
-    if(action==='delete-scope'){if(!confirm('Hapus pekerjaan ini? Riwayat perubahan akan dibuat.'))return;await api(`/scopes/${id}`,{method:'DELETE'});toast('Pekerjaan dihapus dan riwayat perubahan dicatat.');await renderProject();return;}
-    if(action==='new-request'){await loadProjects();if(!state.projects.length){toast('Buat proyek terlebih dahulu.','error');state.view='projects';render();return;}requestForm();return;}
-    if(action==='open-request'){state.requestId=id;state.view='request';await renderRequest();return;}
-    if(action==='back-requests'){state.view='requests';render();return;}
-    if(action==='edit-request'){const {request}=await api(`/requests/${state.requestId}`);requestForm(request);return;}
-    if(action==='delete-request'){if(!confirm('Hapus permintaan ini?'))return;await api(`/requests/${state.requestId}`,{method:'DELETE'});toast('Permintaan dihapus.');state.view='requests';render();return;}
-    if(action==='analyze'){if(!confirm('Pesan klien, daftar pekerjaan, kutipan kontrak, dan permintaan sebelumnya yang relevan akan diproses untuk dianalisis. Dalam mode OpenRouter, data dikirim ke layanan eksternal; mode SIMULASI memprosesnya secara lokal. Lanjutkan?'))return;setBusy(el,true);await api(`/requests/${state.requestId}/analyze`,{method:'POST',body:JSON.stringify({ai_consent:true})});toast('Analisis selesai. Periksa alasan dan bukti yang ditampilkan.');await renderRequest();return;}
-    if(action==='generate-draft'){if(!confirm('Pesan klien, hasil analisis, dan nama pekerjaan yang disepakati akan diproses untuk membuat draft. Dalam mode OpenRouter, data dikirim ke layanan eksternal; mode SIMULASI memprosesnya secara lokal. Draft tidak dikirim ke klien. Lanjutkan?'))return;setBusy(el,true);await api(`/requests/${state.requestId}/generate-draft`,{method:'POST',body:JSON.stringify({ai_consent:true})});toast('Draft dibuat. Periksa dan edit sebelum disalin.');await renderRequest();return;}
-    if(action==='copy-draft'){const form=el.closest('.draft-form');const text=form?.querySelector('textarea')?.value||'';await navigator.clipboard.writeText(text);toast('Draft disalin ke clipboard.');return;}
-    if(action==='approve'){const baselineChange=el.dataset.classification==='OUT_OF_SCOPE';if(!confirm(baselineChange?'Setujui perubahan berbayar ini dan tambahkan ke daftar pekerjaan?':'Setujui permintaan yang sudah termasuk kesepakatan tanpa mengubah biaya atau daftar pekerjaan?'))return;const result=await api(`/requests/${state.requestId}/approve`,{method:'POST',body:JSON.stringify({reason:''})});toast(result.baseline_updated?'Permintaan disetujui dan daftar pekerjaan diperbarui.':'Permintaan yang termasuk kesepakatan disetujui tanpa biaya tambahan atau perubahan daftar pekerjaan.');await renderRequest();return;}
-    if(action==='reject'){decisionForm('rejected');return;}
-    if(action==='clarify'){decisionForm('needs_clarification');return;}
-    if(action==='new-contract'){await loadProjects();if(!state.projects.length){toast('Buat proyek terlebih dahulu.','error');state.view='projects';render();return;}contractForm();return;}
-    if(action==='review-contract'){const data=await api(`/contracts/${id}/extraction`);contractExtractionModal(data);return;}
-    if(action==='test-ai'){state.aiConnection=null;setBusy(el,true);let result;try{result=await api('/ai/test',{method:'POST',body:'{}'});}catch(error){state.aiConnection={connected:false,error:error.message};await viewSettings(document.getElementById('main-content'));throw error;}state.aiConnection=result;if(result.connected)toast(`Sambungan AI aktif · ${result.model}`);else toast('Mode SIMULASI aktif; ini bukan sambungan AI sungguhan.','error');await viewSettings(document.getElementById('main-content'));return;}
-    if(action==='delete-contract'){if(!confirm('Hapus kontrak ini?'))return;await api(`/contracts/${id}`,{method:'DELETE'});toast('Kontrak dihapus.');if(state.view==='project')await renderProject();else await loadView();return;}
-    if(action==='view-version'){const data=await api(`/versions/${id}`);versionModal(data.version,data.items);return;}
-    if(action==='close-modal'){modal.close();return;}
-  }catch(error){showError(error);}finally{if(el?.isConnected)setBusy(el,false);}
-});
+  app.querySelectorAll('[data-analyze]').forEach((button) => {
+    button.onclick = () => run(button, async () => { await analyze(button.dataset.analyze); await refresh(); });
+  });
 
-function decisionForm(decision){const body=`<div class="field"><label class="label">${decision==='rejected'?'Alasan penolakan (opsional)':'Pertanyaan atau detail yang dibutuhkan'}</label><textarea class="textarea" name="reason" rows="4" ${decision==='needs_clarification'?'required minlength="3"':''} placeholder="Catat konteks untuk audit trail"></textarea></div>`;openModal(decision==='rejected'?'Tolak permintaan':'Minta klarifikasi','Keputusan akan dicatat pada riwayat permintaan.',body,decision==='rejected'?'Tolak permintaan':'Kirim permintaan klarifikasi');document.getElementById('modal-form').dataset.type='decision';document.getElementById('modal-form').dataset.decision=decision;}
-function versionModal(version,items){openModal(`Daftar pekerjaan v${version.version_number}`,`${version.change_summary} · ${dateLabel(version.created_at)}`,`<div class="callout blue">${items.length} item tersimpan dalam snapshot ini.</div>${items.map((item,i)=>scopeItem(item,i,false)).join('')||'<p>Snapshot ini belum memiliki item.</p>'}`,'Tutup');const form=document.getElementById('modal-form');form.dataset.type='view-only';form.querySelector('.modal-foot .btn-primary').type='button';form.querySelector('.modal-foot .btn-primary').dataset.action='close-modal';form.querySelector('.modal-foot .btn-secondary').remove();}
-
-document.addEventListener('submit',async(e)=>{
-  const form=e.target;if(!(form instanceof HTMLFormElement))return;
-  if(form.id==='auth-form'){
-    e.preventDefault();const buttonEl=form.querySelector('[type=submit]');setBusy(buttonEl,true);
-    try{const mode=form.dataset.mode;const payload=Object.fromEntries(new FormData(form).entries());const data=await api(`/auth/${mode}`,{method:'POST',body:JSON.stringify(payload)});state.user=data.user;state.view='dashboard';await loadProjects();render();toast(mode==='register'?'Akun berhasil dibuat.':'Berhasil masuk.');}
-    catch(error){showError(error);setBusy(buttonEl,false);}return;
-  }
-  if(form.id==='modal-form'){
-    e.preventDefault();const buttonEl=form.querySelector('[type=submit]');setBusy(buttonEl,true);const payload=Object.fromEntries(new FormData(form).entries());const type=form.dataset.type;
-    try{
-      if(type==='project'){
-        const id=form.dataset.id;
-        const projectPayload={name:payload.name,client_name:payload.client_name,status:payload.status||'planning',budget:payload.budget||0,hourly_rate:payload.hourly_rate||0,start_date:payload.start_date||'',deadline:payload.deadline||'',description:payload.description||'',contract_summary:payload.contract_summary||''};
-        const result=await api(id?`/projects/${id}`:'/projects',{method:id?'PUT':'POST',body:JSON.stringify(projectPayload)});
-        const projectId=Number(id||result.project.id);const file=form.elements.file?.files?.[0];const contractText=String(payload.new_contract_text||'').trim();
-        modal.close();state.selectedProject=projectId;state.projectTab='overview';state.view='project';await loadProjects();
-        let uploaded=null;
-        if(file?.size||contractText){
-          const fd=new FormData();if(file?.size)fd.append('file',file);fd.append('contract_text',contractText);fd.append('ai_consent',form.elements.ai_consent?.checked?'true':'false');
-          try{uploaded=await api(`/projects/${projectId}/contracts`,{method:'POST',body:fd});}
-          catch(error){toast(`Proyek tersimpan, tetapi kontrak belum tersimpan: ${error.message}`,'error');await renderProject();return;}
-        }
-        toast(id?'Proyek diperbarui.':'Proyek dibuat.');await renderProject();
-        if(uploaded?.contract?.id){const detail=await api(`/contracts/${uploaded.contract.id}/extraction`);contractExtractionModal(detail);}
+  app.querySelectorAll('[data-decision]').forEach((form) => {
+    form.extra_cost.addEventListener('input', () => {
+      const input = form.extra_cost;
+      const before = input.value.slice(0, input.selectionStart ?? input.value.length);
+      const digitsBefore = (before.match(/\d/g) || []).length;
+      const digits = input.value.replace(/\D/g, '');
+      const formatted = digits ? Number(digits).toLocaleString('id-ID') : '';
+      input.value = formatted;
+      let position = 0;
+      let digitCount = 0;
+      while (position < formatted.length && digitCount < digitsBefore) {
+        if (/\d/.test(formatted[position])) digitCount++;
+        position++;
       }
-      else if(type==='scope'){const id=form.dataset.id;const url=id?`/scopes/${id}`:`/projects/${state.selectedProject}/scopes`;await api(url,{method:id?'PUT':'POST',body:JSON.stringify(payload)});toast('Daftar pekerjaan disimpan dan riwayat diperbarui.');modal.close();await renderProject();}
-      else if(type==='request'){const id=form.dataset.id;const projectId=payload.project_id;delete payload.project_id;if(id){await api(`/requests/${id}`,{method:'PUT',body:JSON.stringify(payload)});toast('Pesan klien diperbarui.');modal.close();await renderRequest();}else{const created=await api(`/projects/${projectId}/requests`,{method:'POST',body:JSON.stringify(payload)});toast('Permintaan dicatat.');modal.close();state.requestId=created.request.id;state.view='request';await renderRequest();if(confirm('Permintaan tersimpan. Proses pesan klien, daftar pekerjaan, kutipan kontrak, dan permintaan sebelumnya yang relevan untuk dianalisis sekarang? Dalam mode OpenRouter, data dikirim ke layanan eksternal; mode SIMULASI memprosesnya secara lokal.')){try{await api(`/requests/${state.requestId}/analyze`,{method:'POST',body:JSON.stringify({ai_consent:true})});toast('Analisis selesai. Periksa alasan dan bukti yang ditampilkan.');await renderRequest();}catch(error){showError(error);}}}}
-      else if(type==='contract'){
-        const projectId=Number(payload.project_id);const file=form.elements.file?.files?.[0];const contractText=String(payload.contract_text||'').trim();
-        if(!file?.size&&!contractText)throw new Error('Pilih PDF atau tempel isi kontrak.');
-        const fd=new FormData();if(file?.size)fd.append('file',file);fd.append('contract_text',contractText);fd.append('ai_consent',form.elements.ai_consent?.checked?'true':'false');
-        const result=await api(`/projects/${projectId}/contracts`,{method:'POST',body:fd});modal.close();state.contractProject=projectId;state.selectedProject=projectId;
-        toast(result.extraction.status==='ready'?'Teks kontrak dibaca AI. Periksa kutipan dan usulannya.':result.extraction.status==='ai_failed'?'Kontrak tersimpan; analisis AI belum berhasil. Buka pengaturan atau coba lagi.':'Kontrak tersimpan.');
-        if(state.view==='project'){state.projectTab='contracts';await renderProject();}else if(state.view==='contracts'){await loadView();}else{state.view='project';state.projectTab='contracts';await renderProject();}
-        const detail=await api(`/contracts/${result.contract.id}/extraction`);contractExtractionModal(detail);
-      }
-      else if(type==='contract-analyze'){
-        const contractId=form.dataset.contractId;const manualText=String(payload.manual_text||'').trim();
-        if(!form.elements.ai_consent?.checked)throw new Error('Centang persetujuan sebelum mengirim teks kontrak ke OpenRouter.');
-        await api(`/contracts/${contractId}/analyze`,{method:'POST',body:JSON.stringify({ai_consent:true,manual_text:manualText})});modal.close();toast('Teks selesai dianalisis. Periksa kutipan kontrak.');
-        const detail=await api(`/contracts/${contractId}/extraction`);contractExtractionModal(detail);
-      }
-      else if(type==='contract-confirm'){
-        const contractId=form.dataset.contractId;
-        const items=[...form.querySelectorAll('.contract-suggestion')].map(card=>({id:Number(card.dataset.suggestionId),selected:card.querySelector('.suggestion-selected')?.checked===true,title:card.querySelector('.suggestion-title')?.value,description:card.querySelector('.suggestion-description')?.value,category:card.querySelector('.suggestion-category')?.value,quantity:card.querySelector('.suggestion-quantity')?.value,estimated_hours:card.querySelector('.suggestion-hours')?.value,included_revisions:card.querySelector('.suggestion-revisions')?.value}));
-        const result=await api(`/contracts/${contractId}/confirm-scopes`,{method:'POST',body:JSON.stringify({items})});modal.close();toast(result.added_count?`${result.added_count} pekerjaan ditambahkan. Riwayat versi diperbarui.`:'Tidak ada pekerjaan baru yang dipilih.');
-        if(state.view==='project')await renderProject();else if(state.view==='contracts')await loadView();
-      }
-      else if(type==='decision'){await api(`/requests/${state.requestId}/${form.dataset.decision==='needs_clarification'?'clarify':form.dataset.decision}`,{method:'POST',body:JSON.stringify({reason:payload.reason})});toast('Keputusan dicatat.');modal.close();await renderRequest();}
-    }catch(error){showError(error);setBusy(buttonEl,false);}return;
-  }
-  if(form.id==='impact-form'){
-    e.preventDefault();const buttonEl=form.querySelector('[type=submit]');setBusy(buttonEl,true);try{const payload=Object.fromEntries(new FormData(form).entries());const result=await api(`/requests/${state.requestId}/calculate-impact`,{method:'POST',body:JSON.stringify(payload)});toast(`Estimasi biaya tambahan: ${money(result.impact.total_additional_cost)}.`);await renderRequest();}catch(error){showError(error);setBusy(buttonEl,false);}return;
-  }
-  if(form.classList.contains('draft-form')){
-    e.preventDefault();const buttonEl=form.querySelector('[type=submit]');setBusy(buttonEl,true);try{await api(`/drafts/${form.dataset.draftId}`,{method:'PUT',body:JSON.stringify({body:new FormData(form).get('body')})});toast('Draft disimpan.');await renderRequest();}catch(error){showError(error);setBusy(buttonEl,false);}return;
-  }
-});
+      input.setSelectionRange(position, position);
+    });
+    // Hitung ulang biaya saat jam diubah.
+    form.extra_hours.oninput = () => {
+      form.extra_cost.value = Math.round(Number(form.extra_hours.value || 0) * project.hourly_rate).toLocaleString('id-ID');
+    };
+    form.querySelector('[data-copy]').onclick = () => run(null, async () => {
+      await navigator.clipboard.writeText(form.draft_message.value);
+      toast('Draf disalin.');
+    });
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const action = event.submitter.value;
+      const question = { approve: 'Setujui perubahan ini? Keputusan tidak dapat dibatalkan.', reject: 'Tolak permintaan ini?' }[action];
+      if (question && !await confirmAction(question, {
+        title: action === 'approve' ? 'Setujui perubahan?' : 'Tolak permintaan?',
+        confirmText: action === 'approve' ? 'Setujui' : 'Tolak',
+        danger: action === 'reject'
+      })) return;
+      run(event.submitter, async () => {
+        const values = Object.fromEntries(new FormData(form));
+        values.extra_cost = parseRupiah(values.extra_cost);
+        await api(`/requests/${form.dataset.decision}/decision`, 'POST', { ...values, action });
+        toast('Tersimpan.');
+        await refresh();
+      });
+    });
+  });
 
-document.addEventListener('change',async(e)=>{if(e.target.id==='contract-project'){state.contractProject=e.target.value;await loadView().catch(showError);}});
+  document.getElementById('delete').onclick = (event) => {
+    run(event.target, async () => {
+      if (!await confirmAction('Hapus proyek beserta seluruh permintaannya?', {
+        title: 'Hapus proyek?', confirmText: 'Hapus proyek', danger: true
+      })) return;
+      await api(`/projects/${id}`, 'DELETE');
+      location.hash = '#/';
+    });
+  };
+}
 
-boot();
+async function route() {
+  userBox.innerHTML = user ? `<span class="muted">${esc(user.name)}</span> <button class="alt" id="logout">Keluar</button>` : '';
+  if (!user) return authPage(false);
+  document.getElementById('logout').onclick = () => run(null, async () => {
+    await api('/auth/logout', 'POST');
+    user = null;
+    location.hash = '#/';
+    await route();
+  });
+  const match = location.hash.match(/^#\/project\/(\d+)$/);
+  try { await (match ? projectPage(match[1]) : homePage()); }
+  catch (error) { toast(error.message, true); app.innerHTML = '<a href="#/">← Kembali</a>'; }
+}
+
+window.addEventListener('hashchange', route);
+api('/auth/me').then((data) => { user = data.user; route(); }).catch((error) => { app.innerHTML = miring(error.message); });

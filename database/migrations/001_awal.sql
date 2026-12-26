@@ -1,0 +1,60 @@
+-- Migrasi 001: tabel awal. Jangan diubah; buat file baru (002_...) untuk perubahan.
+
+CREATE TABLE IF NOT EXISTS users (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(120) NOT NULL,
+  email VARCHAR(190) NOT NULL UNIQUE,
+  password_hash VARCHAR(200) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash CHAR(64) PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  expires_at DATETIME NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS projects (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  name VARCHAR(180) NOT NULL,
+  client_name VARCHAR(160) NOT NULL,
+  contract_value DECIMAL(15,2) NOT NULL DEFAULT 0,
+  hourly_rate DECIMAL(15,2) NOT NULL DEFAULT 0,
+  duration_days INT UNSIGNED NOT NULL DEFAULT 0,
+  contract_filename VARCHAR(255) NULL,
+  contract_text MEDIUMTEXT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS change_requests (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  project_id INT UNSIGNED NOT NULL,
+  request_text TEXT NOT NULL,
+  status ENUM('new','analyzed','approved','rejected') NOT NULL DEFAULT 'new',
+  verdict ENUM('in_scope','out_of_scope','unclear') NULL,
+  reason TEXT NULL,
+  contract_evidence TEXT NULL,
+  extra_hours DECIMAL(8,2) NOT NULL DEFAULT 0,
+  extra_days INT UNSIGNED NOT NULL DEFAULT 0,
+  extra_cost DECIMAL(15,2) NOT NULL DEFAULT 0,
+  recommendation TEXT NULL,
+  draft_message TEXT NULL,
+  ai_source VARCHAR(120) NULL,
+  decision_note VARCHAR(500) NULL,
+  decided_at DATETIME NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS activity_logs (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  project_id INT UNSIGNED NOT NULL,
+  user_id INT UNSIGNED NOT NULL,
+  message VARCHAR(500) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
