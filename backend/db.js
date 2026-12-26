@@ -7,6 +7,7 @@ module.exports = mysql.createPool({
   password: process.env.DB_PASSWORD || '',
   database: process.env.DB_NAME || 'scopesentinel_db',
   charset: 'utf8mb4',
+  ssl: process.env.DB_SSL === 'true' ? { minVersion: 'TLSv1.2' } : undefined,
   decimalNumbers: true,
   connectionLimit: 10
 });

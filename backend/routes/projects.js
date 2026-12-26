@@ -5,7 +5,7 @@ const { extractText } = require('../services/contract');
 const { analyze } = require('../services/ai');
 const { HttpError, text, number } = require('../utils');
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024, files: 1 } });
 const MAX_CONTRACT = 200000;
 
 const log = (conn, projectId, userId, message) =>

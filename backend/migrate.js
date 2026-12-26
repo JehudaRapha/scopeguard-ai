@@ -16,6 +16,7 @@ async function migrate({ seed = false } = {}) {
     user: process.env.DB_USER || 'root',
     password: process.env.DB_PASSWORD || '',
     charset: 'utf8mb4',
+    ssl: process.env.DB_SSL === 'true' ? { minVersion: 'TLSv1.2' } : undefined,
     multipleStatements: true
   });
   try {

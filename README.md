@@ -60,7 +60,7 @@ ke penyedia AI. Biaya dihitung server (jam x tarif per jam), bukan oleh AI.
     backend/routes/              login, proyek, permintaan, persetujuan
     backend/services/ai.js       TEMPAT API AI
     backend/services/contract.js pembaca PDF/DOCX/TXT
-    frontend/                    tampilan web
+    public/                      tampilan web
     database/                    migrations/ dan seed.sql
 
 PDF hasil scan (gambar) tidak bisa dibaca; tempel teks kontraknya.
